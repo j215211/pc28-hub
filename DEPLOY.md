@@ -831,6 +831,14 @@ cat ~/.ssh/pc28_deploy.pub
 # 把输出的公钥添加到仓库：Settings → Deploy keys（只读即可）
 ```
 
+> 如果所在网络访问 `github.com:443` 超时或 TLS 握手失败，可改走 GitHub 的 SSH 443 端口：
+>
+> ```bash
+> git remote set-url origin ssh://git@ssh.github.com:443/用户名/仓库名.git
+> ```
+>
+> 或在 `~/.ssh/config` 中配置 `Host github.com` → `HostName ssh.github.com`、`Port 443`。仓库 Deploy key 需要勾选 **Allow write access** 才能推送。
+
 ### 13.2 哪些文件必须排除
 
 项目根目录已提供 `.gitignore`，以下内容**绝对不能提交**：
