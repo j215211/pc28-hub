@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
+<meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/app.css?v=28">
+</head>
+<body>
+
+<div class="bg-layer" aria-hidden="true">
+  <div class="bg-grid"></div>
+  <div class="bg-glow bg-glow-a"></div>
+  <div class="bg-glow bg-glow-b"></div>
+  <div class="bg-scan"></div>
+</div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg viewBox="0 0 48 48" width="30" height="30" aria-hidden="true">
+        <path d="M24 4 42 14v20L24 44 6 34V14z" fill="none" stroke="url(#lg)" stroke-width="2.4"/>
+        <path d="M24 14 33 19v10l-9 5-9-5V19z" fill="none" stroke="#2ee6d6" stroke-opacity=".5" stroke-width="1.4"/>
+        <circle cx="24" cy="24" r="3.4" fill="#2ee6d6"/>
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#2ee6d6"/>
+        </linearGradient></defs>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>52<span class="brand-accent">·</span>开奖数据中枢</h1>
+      <p>KENO28 · 加拿大PC28 · 实时分析终端</p>
+    </div>
+  </div>
+
+  <div class="topbar-center">
+    <span class="source-chip"><i class="dot dot-live"></i>数据源 52开奖网</span>
+    <span class="source-chip"><i class="dot dot-cyan"></i>3.5 分钟 / 期</span>
+    <span class="source-chip" id="coverageChip"><i class="dot dot-blue"></i>历史覆盖 —</span>
+  </div>
+
+  <div class="topbar-right">
+    <div class="clock-box">
+      <span class="clock-label">SERVER TIME</span>
+      <span class="clock-value" id="clock">--:--:--</span>
+    </div>
+    <button class="btn btn-ghost" id="btnRefresh" title="立即同步上游数据">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/>
+      </svg>
+      同步数据
+    </button>
+    <label class="switch" title="开启后每 5 秒自动检测新一期">
+      <input type="checkbox" id="autoToggle" checked>
+      <span class="switch-track"><span class="switch-thumb"></span></span>
+      <span class="switch-label">自动刷新</span>
+    </label>
+    <div class="user-menu" id="userMenu">
+      <button type="button" class="user-btn" id="userBtn" aria-haspopup="true" aria-expanded="false">
+        <span class="user-ava" id="userAva">·</span>
+        <span class="user-name" id="userName">账号</span>
+        <svg class="user-caret" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="user-pop" id="userPop" hidden>
+        <div class="user-pop-head"><b id="userPopName">—</b><span id="userPopRole">—</span></div>
+        <a href="/admin.html" class="user-link" id="userAdmin" hidden>后台管理</a>
+        <button type="button" class="user-link danger" id="userLogout">退出登录</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="market-strip" id="marketStrip" hidden>
+  <span class="ms-badge"><i class="dot dot-amber"></i>休市</span>
+  <span class="ms-main">上游数据采集已暂停<span class="ms-sub" id="msSub"></span></span>
+  <span class="ms-count" id="msCount">--:--</span>
+</div>
+<div class="notice-strip" id="noticeStrip" hidden>
+  <span class="ns-tag">公告</span>
+  <span class="ns-text" id="noticeText"></span>
+</div>
+
+<div class="progress-strip" id="progressStrip"></div>
+
+<main class="wrap">
+
+  <!-- 首屏：最新开奖 + 倒计时 -->
+  <section class="hero">
+    <article class="panel draw-panel" id="drawPanel">
+      <div class="panel-bracket"></div>
+      <header class="panel-head">
+        <div>
+          <h2>最新开奖</h2>
+          <p class="sub">LATEST DRAW RESULT</p>
+        </div>
+        <div class="draw-meta">
+          <span class="issue-badge" id="latestIssue">第 —— 期</span>
+          <span class="muted" id="latestTime">——</span>
+        </div>
+      </header>
+
+      <div class="draw-body">
+        <div class="balls" id="balls">
+          <div class="ball-slot"><span class="ball">-</span></div>
+          <div class="ball-slot"><span class="ball">-</span></div>
+          <div class="ball-slot"><span class="ball">-</span></div>
+        </div>
+
+        <div class="sum-block">
+          <span class="sum-label">和值 SUM</span>
+          <span class="sum-value" id="latestSum">--</span>
+          <span class="sum-sub" id="latestSumSub">——</span>
+        </div>
+
+        <div class="result-tags" id="resultTags">
+          <span class="tag tag-muted">——</span>
+        </div>
+      </div>
+
+      <div class="draw-foot">
+        <div class="foot-item"><span>组合形态</span><b id="latestCombo">——</b></div>
+        <div class="foot-item"><span>号码形态</span><b id="latestShape">——</b></div>
+        <div class="foot-item"><span>和值尾数</span><b id="latestTail">——</b></div>
+        <div class="foot-item"><span>今日已开</span><b id="todayCount">--</b></div>
+        <div class="foot-item"><span>数据入库</span><b id="totalCount">--</b></div>
+      </div>
+    </article>
+
+    <article class="panel countdown-panel">
+      <header class="panel-head">
+        <div>
+          <h2>下期开奖</h2>
+          <p class="sub">NEXT DRAW COUNTDOWN</p>
+        </div>
+        <span class="live-badge" id="liveBadge"><i class="dot dot-live"></i>LIVE</span>
+      </header>
+
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+          <defs>
+            <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#2ee6d6"/><stop offset="1" stop-color="#4c8dff"/>
+            </linearGradient>
+          </defs>
+          <circle class="ring-track" cx="100" cy="100" r="86"/>
+          <circle class="ring-bar" id="ringBar" cx="100" cy="100" r="86"/>
+        </svg>
+        <div class="ring-inner">
+          <span class="ring-label" id="ringLabel">距下期开奖</span>
+          <span class="ring-time" id="countdown">--:--</span>
+          <span class="ring-next" id="nextIssue">第 —— 期</span>
+        </div>
+      </div>
+
+      <div class="countdown-foot">
+        <div class="cd-item"><span>本期期号</span><b id="cdIssue">——</b></div>
+        <div class="cd-item"><span>开奖时间</span><b id="cdTime">——</b></div>
+        <div class="cd-item"><span>最近同步</span><b id="lastSync">——</b></div>
+      </div>
+    </article>
+  </section>
+
+  <!-- 最优预测方案：大白单双 / 大小算法实测排行 -->
+  <section class="panel formula-panel" id="formulaPanel">
+    <div class="panel-bracket"></div>
+    <header class="panel-head fp-head">
+      <div>
+        <h2>最优预测方案</h2>
+        <p class="sub" id="fpSub">DABAI FORMULA RANKING · 单双免费算法 · 逐期实测复核</p>
+      </div>
+      <div class="fp-head-side">
+        <div class="fp-market" id="fpMarket" role="group" aria-label="玩法切换">
+          <button type="button" data-market="oe" class="active">单双</button>
+          <button type="button" data-market="bs">大小</button>
+        </div>
+        <span class="fp-target">下期 <b id="fpIssue">——</b></span>
+        <span class="fp-status is-loading" id="fpStatus"><i class="dot"></i>同步中…</span>
+        <button class="fp-trend" id="fpTrendBtn" type="button">趋势比对</button>
+        <button class="fp-log" id="fpLogBtn" type="button">预测记录</button>
+        <button class="fp-sync" id="fpSync" type="button">刷新算法</button>
+      </div>
+    </header>
+
+    <div class="fp-grid">
+      <article class="fp-hero" id="fpHero">
+        <div class="fp-hero-top">
+          <span class="fp-hero-label">TOP 10 共识</span>
+          <span class="fp-level" id="fpLevel">—</span>
+        </div>
+        <div class="fp-pick" id="fpPick">—</div>
+        <div class="fp-pick-sub" id="fpPickSub">等待算法数据…</div>
+        <div class="fp-meter" aria-hidden="true">
+          <span class="fp-meter-odd" id="fpMeterOdd"></span>
+          <span class="fp-meter-even" id="fpMeterEven"></span>
+        </div>
+        <div class="fp-meter-legend">
+          <span><span class="fp-legend-label" id="fpLabelA">单</span> <b id="fpOddN">0</b></span>
+          <span>加权一致度 <b id="fpPct">--%</b></span>
+          <span><span class="fp-legend-label" id="fpLabelB">双</span> <b id="fpEvenN">0</b></span>
+        </div>
+        <ul class="fp-reasons" id="fpReasons"></ul>
+        <p class="fp-disclaimer">算法为站点公开测试数据，历史命中不代表未来结果，仅供数据研究参考。</p>
+      </article>
+
+      <div class="fp-schemes-wrap">
+        <div class="fp-side-label" id="fpSchemesLabel">与推荐同向的最优算法</div>
+        <div class="fp-schemes" id="fpSchemes">
+          <article class="fp-scheme skeleton"></article>
+          <article class="fp-scheme skeleton"></article>
+          <article class="fp-scheme skeleton"></article>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- 双组推荐：组合算法大小×单双双维共识 -->
+  <section class="panel dg-panel" id="dualPanel">
+    <div class="panel-bracket"></div>
+    <header class="panel-head dg-head">
+      <div>
+        <h2>双组推荐 <span class="dg-tag">COMBO</span></h2>
+        <p class="sub" id="dgSub">组合算法 · 大小 × 单双 双维共识 · 两组覆盖</p>
+      </div>
+      <div class="dg-head-side">
+        <span class="fp-target">下期 <b id="dgIssue">——</b></span>
+        <span class="fp-status is-loading" id="dgStatus"><i class="dot"></i>同步中…</span>
+        <button class="fp-log" id="dgLogBtn" type="button">双组记录</button>
+      </div>
+    </header>
+
+    <div class="dg-body">
+      <article class="dg-hero">
+        <div class="dg-hero-top">
+          <span class="fp-hero-label">DUAL PICK · 推荐双组</span>
+          <span class="fp-level" id="dgLevel">—</span>
+        </div>
+        <div class="dg-pair" id="dgPair">
+          <span class="dg-cell is-wait">—</span><span class="dg-plus">+</span><span class="dg-cell is-wait">—</span>
+        </div>
+        <div class="dg-pair-sub" id="dgPairSub">等待组合算法发布下期预测…</div>
+        <div class="dg-votes">
+          <div class="dg-vote">
+            <div class="dg-vote-head"><span>大小</span><b id="dgBsTxt">—</b></div>
+            <div class="dg-bar"><span class="dg-bar-a" id="dgBsA"></span><span class="dg-bar-b" id="dgBsB"></span></div>
+          </div>
+          <div class="dg-vote">
+            <div class="dg-vote-head"><span>单双</span><b id="dgOeTxt">—</b></div>
+            <div class="dg-bar"><span class="dg-bar-a" id="dgOeA"></span><span class="dg-bar-b" id="dgOeB"></span></div>
+          </div>
+        </div>
+        <ul class="dg-reasons" id="dgReasons"></ul>
+        <p class="dg-disclaimer">双组 = 四象中选两组，覆盖 2/4 种开奖结果；仅记录赛前最终推荐，不做事后补录。算法为站点公开测试数据，仅供数据研究参考。</p>
+      </article>
+
+      <div class="dg-side">
+        <div class="dg-block">
+          <div class="dg-block-head"><span>四象支持度</span><span class="dg-mini">加权 · 平滑</span></div>
+          <div class="dg-quad" id="dgQuad"></div>
+        </div>
+        <div class="dg-block">
+          <div class="dg-block-head"><span>候选双组</span><span class="dg-mini">6 种两组覆盖</span></div>
+          <div class="dg-pairs" id="dgPairs"></div>
+        </div>
+        <div class="dg-block dg-history-block">
+          <div class="dg-block-head"><span>近期双组</span><span class="dg-mini" id="dgHistNote">按任一组命中判定</span></div>
+          <div class="dg-hist" id="dgHistory"><span class="dg-hist-empty">暂无记录</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 内置方案：20 种本地规则的双组共识 -->
+  <section class="panel bi-panel" id="biPanel">
+    <div class="panel-bracket"></div>
+    <header class="panel-head bi-head">
+      <div>
+        <h2>内置方案 <span class="dg-tag">LOCAL</span></h2>
+        <p class="sub" id="biSub">20 种本地规则 · 独立于上游算法 · 逐期走查评分</p>
+      </div>
+      <div class="bi-head-side">
+        <span class="fp-target">下期 <b id="biIssue">——</b></span>
+        <span class="fp-status is-loading" id="biStatus"><i class="dot"></i>同步中…</span>
+        <button class="fp-log" id="biOpenBtn" type="button">全部方案</button>
+      </div>
+    </header>
+    <div class="bi-body">
+      <article class="bi-hero">
+        <div class="bi-hero-top">
+          <span class="fp-hero-label">CONSENSUS · 内置共识双组</span>
+          <span class="fp-level" id="biLevel">—</span>
+        </div>
+        <div class="dg-pair" id="biPair">
+          <span class="dg-cell is-wait">—</span><span class="dg-plus">+</span><span class="dg-cell is-wait">—</span>
+        </div>
+        <div class="bi-compare" id="biCompare">等待内置方案计算…</div>
+        <div class="bi-stats" id="biStats"></div>
+        <p class="dg-disclaimer">内置方案只读取本地开奖记录，不依赖上游算法，因此可与上游双组对照参考；开奖后自动复核并记账，不做事后补录。</p>
+      </article>
+      <div class="bi-side">
+        <div class="bi-block">
+          <div class="dg-block-head"><span>Top 3 方案</span><span class="dg-mini">按走查评分</span></div>
+          <div class="bi-top" id="biTop"><div class="bi-empty">加载中…</div></div>
+        </div>
+        <div class="bi-block">
+          <div class="dg-block-head"><span>近期共识</span><span class="dg-mini" id="biHistNote">开奖后复核</span></div>
+          <div class="dg-hist bi-hist" id="biHist"><span class="dg-hist-empty">暂无记录</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- KPI 指标 -->
+  <section class="kpis" id="kpis">
+    <article class="panel kpi">
+      <div class="kpi-head"><span>近 100 期 · 大小</span><span class="kpi-tag" id="kpiBigTag">—</span></div>
+      <div class="kpi-main"><b id="kpiBigPct">--</b><i>%</i></div>
+      <div class="mini-split"><span class="seg seg-big" id="segBig"></span><span class="seg seg-small" id="segSmall"></span></div>
+      <div class="kpi-sub"><span class="c-big" id="kpiBigN">大 --</span><span class="c-small" id="kpiSmallN">小 --</span></div>
+    </article>
+
+    <article class="panel kpi">
+      <div class="kpi-head"><span>近 100 期 · 单双</span><span class="kpi-tag" id="kpiOddTag">—</span></div>
+      <div class="kpi-main"><b id="kpiOddPct">--</b><i>%</i></div>
+      <div class="mini-split"><span class="seg seg-odd" id="segOdd"></span><span class="seg seg-even" id="segEven"></span></div>
+      <div class="kpi-sub"><span class="c-odd" id="kpiOddN">单 --</span><span class="c-even" id="kpiEvenN">双 --</span></div>
+    </article>
+
+    <article class="panel kpi">
+      <div class="kpi-head"><span>平均和值 · 近 100 期</span><span class="kpi-tag">理论 13.5</span></div>
+      <div class="kpi-main"><b id="kpiAvgSum">--</b><i class="unit">点</i></div>
+      <div class="spark" id="avgSpark"></div>
+      <div class="kpi-sub"><span>今日 <b id="todayAvg">--</b></span><span>昨日 <b id="yestAvg">--</b></span></div>
+    </article>
+
+    <article class="panel kpi">
+      <div class="kpi-head"><span>当前连开</span><span class="kpi-tag">STREAK</span></div>
+      <div class="kpi-main hero-streak"><b id="kpiStreak">--</b><i class="unit" id="kpiStreakUnit"></i></div>
+      <div class="streak-row">
+        <span class="pill" id="streakBigPill">大小 —</span>
+        <span class="pill" id="streakOddPill">单双 —</span>
+      </div>
+      <div class="kpi-sub"><span>最长连 <b id="maxStreakTxt">—</b></span></div>
+    </article>
+
+    <article class="panel kpi">
+      <div class="kpi-head"><span>数据仓库</span><span class="kpi-tag">LOCAL</span></div>
+      <div class="kpi-main"><b id="kpiTotal">--</b><i class="unit">期</i></div>
+      <div class="kpi-sub col"><span>覆盖 <b id="kpiDays">--</b> 天</span><span class="dim" id="kpiRange">——</span></div>
+    </article>
+  </section>
+
+  <!-- 智能解读 -->
+  <section class="insights" id="insights" aria-live="polite"></section>
+
+
+
+  <!-- 图表：走势 + 结构 -->
+  <section class="charts-row row-a">
+    <article class="panel chart-panel wide">
+      <header class="panel-head">
+        <div>
+          <h2>和值走势</h2>
+          <p class="sub">SUM TREND · 最近 120 期</p>
+        </div>
+        <div class="legend">
+          <span class="lg-item"><i class="lg-dot lg-big"></i>大 ≥14</span>
+          <span class="lg-item"><i class="lg-dot lg-small"></i>小 ≤13</span>
+          <span class="lg-item"><i class="lg-line"></i>理论中值 13.5</span>
+        </div>
+      </header>
+      <div class="chart" id="chartTrend"></div>
+    </article>
+
+    <article class="panel chart-panel">
+      <header class="panel-head">
+        <div>
+          <h2>结构占比</h2>
+          <p class="sub">STRUCTURE · 近 500 期</p>
+        </div>
+      </header>
+      <div class="donut-wrap">
+        <div class="chart chart-split" id="chartDonut"></div>
+        <div class="donut-center" id="dcSize"><b>--</b><span>--</span></div>
+        <div class="donut-center" id="dcParity"><b>--</b><span>--</span></div>
+      </div>
+      <div class="combo-grid" id="comboGrid">
+        <div class="combo-item"><span>大单</span><b>--</b><i></i></div>
+        <div class="combo-item"><span>大双</span><b>--</b><i></i></div>
+        <div class="combo-item"><span>小单</span><b>--</b><i></i></div>
+        <div class="combo-item"><span>小双</span><b>--</b><i></i></div>
+      </div>
+    </article>
+  </section>
+
+  <!-- 图表：分布 / 冷热 / 时段 -->
+  <section class="charts-row row-b">
+    <article class="panel chart-panel">
+      <header class="panel-head">
+        <div>
+          <h2>和值分布</h2>
+          <p class="sub">SUM DISTRIBUTION · 近 500 期</p>
+        </div>
+        <span class="kpi-tag" id="sumPeakTag">峰值 —</span>
+      </header>
+      <div class="chart" id="chartSum"></div>
+    </article>
+
+    <article class="panel chart-panel">
+      <header class="panel-head">
+        <div>
+          <h2>号码冷热</h2>
+          <p class="sub">DIGIT FREQUENCY &amp; OMISSION</p>
+        </div>
+        <div class="legend">
+          <span class="lg-item"><i class="lg-dot lg-blue"></i>出现次数</span>
+          <span class="lg-item"><i class="lg-dot lg-gold"></i>遗漏期数</span>
+        </div>
+      </header>
+      <div class="chart" id="chartDigit"></div>
+    </article>
+
+    <article class="panel chart-panel">
+      <header class="panel-head">
+        <div>
+          <h2>时段画像</h2>
+          <p class="sub">HOURLY PROFILE · 近 500 期</p>
+        </div>
+      </header>
+      <div class="chart" id="chartHour"></div>
+    </article>
+  </section>
+
+  <!-- 算法明细：逐期对错复核 + 评分排行 -->
+  <section class="panel formula-table-panel" id="formulaTablePanel">
+    <header class="panel-head fp-head">
+      <div>
+        <h2>算法实测明细</h2>
+        <p class="sub" id="fpSub2">FORMULA VERIFICATION · 单双免费算法 · 评分排序</p>
+      </div>
+      <span class="fp-updated" id="fpUpdated">—</span>
+    </header>
+    <div class="fp-toolbar">
+      <div class="fp-tabs" id="fpTabs">
+        <button type="button" data-tab="top" class="active">评分 Top 10</button>
+        <button type="button" data-tab="all">全部算法 <i id="fpAllN">0</i></button>
+        <button type="button" data-tab="watch">连错观察</button>
+      </div>
+      <div class="fp-market" id="fpMarket2" role="group" aria-label="玩法切换（明细）">
+        <button type="button" data-market="oe" class="active">单双</button>
+        <button type="button" data-market="bs">大小</button>
+      </div>
+    </div>
+    <div class="fp-table-wrap">
+      <table class="fp-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>算法</th>
+            <th>下期</th>
+            <th>近 10 期实测</th>
+            <th>近 20</th>
+            <th>当前</th>
+            <th>站内正确率</th>
+            <th>评分</th>
+            <th>最高连中 / 连错</th>
+            <th>明细</th>
+          </tr>
+        </thead>
+        <tbody id="fpBody">
+          <tr><td colspan="10" class="empty-row">正在同步算法数据…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fp-note">评分口径：近 10 期实测 50% + 近 20 期实测 30% + 站内正确率 20%，连中/连错微调；单双与大小分别独立评分与共识，各取评分 Top 10（样本 ≥10）按评分加权。仅统计可与本地开奖数据复核的节点。</p>
+  </section>
+
+  <!-- 开奖明细 -->
+  <section class="panel table-panel">
+    <header class="panel-head table-head">
+      <div>
+        <h2>开奖明细</h2>
+        <p class="sub">DRAW HISTORY · 全量记录</p>
+      </div>
+      <div class="table-tools">
+        <div class="field">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="text" id="filterIssue" placeholder="按期号搜索" inputmode="numeric">
+        </div>
+        <select id="filterSize" class="select">
+          <option value="all">大小 · 全部</option>
+          <option value="big">大</option>
+          <option value="small">小</option>
+        </select>
+        <select id="filterParity" class="select">
+          <option value="all">单双 · 全部</option>
+          <option value="odd">单</option>
+          <option value="even">双</option>
+        </select>
+        <a class="btn btn-ghost" href="/api/export" download>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg>
+          导出 CSV
+        </a>
+      </div>
+    </header>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>期号</th>
+            <th>开奖时间</th>
+            <th class="th-nums">开奖号码</th>
+            <th>和值</th>
+            <th>大小</th>
+            <th>单双</th>
+            <th>组合</th>
+            <th>形态</th>
+            <th>尾数</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="9" class="empty-row">数据加载中…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer class="table-foot">
+      <div class="table-agg" id="tableAgg">共 —— 条</div>
+      <div class="pager" id="pager"></div>
+    </footer>
+  </section>
+
+  <footer class="site-foot">
+    <span>数据来源：52开奖网（keno28 公开开奖数据）· 本地采集入库，仅供参考</span>
+    <span id="footSync">最近同步 ——</span>
+  </footer>
+</main>
+
+<!-- 预测记录弹框 -->
+<div class="pred-modal-mask" id="predModal" hidden>
+  <div class="pred-modal" role="dialog" aria-modal="true" aria-labelledby="predTitle">
+    <header class="pred-head">
+      <div class="pred-title">
+        <h3 id="predTitle">本站预测记录</h3>
+        <p>LOCAL PREDICTION LEDGER · 本站赛前预测 · 开奖后自动复核</p>
+      </div>
+      <div class="pred-head-actions">
+        <button type="button" class="pred-copy" id="predCopy" disabled title="复制最近 10 期（期号 / 单双 / 大小 / 双组 / 开奖号码 / 结果）"><span class="pc-full">复制10期</span><span class="pc-short">复制</span></button>
+        <button type="button" class="pred-refresh" id="predRefresh">刷新</button>
+        <button type="button" class="pred-close" id="predClose" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="pred-tabs" id="predTabs" role="group" aria-label="预测记录玩法切换">
+      <button type="button" data-mkt="oe" class="active">单双</button>
+      <button type="button" data-mkt="bs">大小</button>
+      <button type="button" data-mkt="dg">双组</button>
+      <button type="button" data-mkt="bi">内置</button>
+    </div>
+    <div class="pred-stats" id="predStats"></div>
+    <div class="pred-list-head" id="predListHead" aria-hidden="true">
+      <span>期号</span><span>记录时间</span><span>共识</span><span>实际</span><span>结果</span>
+    </div>
+    <div class="pred-list" id="predList">
+      <div class="pred-empty">加载中…</div>
+    </div>
+    <p class="pred-note" id="predNote">开奖前记录当期共识（最后一次赛前快照），开奖后用本地数据复核；不做事后补录。</p>
+  </div>
+</div>
+
+<!-- 对错趋势比对弹框 -->
+<div class="pred-modal-mask" id="trendModal" hidden>
+  <div class="pred-modal trend-modal" role="dialog" aria-modal="true" aria-labelledby="trendTitle">
+    <header class="pred-head">
+      <div class="pred-title">
+        <h3 id="trendTitle">对错趋势比对</h3>
+        <p>HIT / MISS TREND · 按期号对齐 · 点击算法行选择对比双方</p>
+      </div>
+      <div class="pred-head-actions">
+        <button type="button" class="pred-refresh" id="trendRefresh">刷新</button>
+        <button type="button" class="pred-close" id="trendClose" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="trend-controls">
+      <div class="pred-tabs" id="trendTabs" role="group" aria-label="趋势比对玩法切换">
+        <button type="button" data-mkt="oe" class="active">单双</button>
+        <button type="button" data-mkt="bs">大小</button>
+      </div>
+      <div class="trend-range" id="trendRange" role="group" aria-label="对比期数">
+        <button type="button" data-range="15">近15期</button>
+        <button type="button" data-range="30" class="active">近30期</button>
+        <button type="button" data-range="60">近60期</button>
+      </div>
+    </div>
+    <div class="trend-legend">
+      <span><i class="tl-hit"></i>命中</span>
+      <span><i class="tl-miss"></i>未中</span>
+      <span><i class="tl-none"></i>无数据</span>
+      <span class="trend-hint" id="trendHint">加载中…</span>
+    </div>
+    <div class="trend-scroll" id="trendScroll">
+      <table class="trend-table" id="trendTable"></table>
+    </div>
+    <div class="trend-compare" id="trendCompare"></div>
+    <p class="pred-note">仅比较逐期对错轨迹：绿/红块为该期算法预测与本地开奖复核结果，灰色为无预测或无开奖；不做事后补录。</p>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<script src="assets/echarts.min.js"></script>
+<script src="assets/app.js?v=32"></script>
+</body>
+</html>

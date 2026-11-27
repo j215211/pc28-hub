@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>系统维护中 | 52·数据中枢</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/auth.css?v=2">
+</head>
+<body class="auth-body" data-page="maintenance">
+
+<div class="plat-bg" aria-hidden="true">
+  <div class="grid"></div>
+  <div class="glow-a"></div>
+  <div class="glow-b"></div>
+  <div class="scan"></div>
+</div>
+
+<div class="maintain-shell">
+  <div class="pbrand">
+    <div class="pbrand-mark">
+      <svg viewBox="0 0 48 48" width="30" height="30" aria-hidden="true">
+        <path d="M24 4 42 14v20L24 44 6 34V14z" fill="none" stroke="url(#lgm)" stroke-width="2.4"/>
+        <path d="M24 14 33 19v10l-9 5-9-5V19z" fill="none" stroke="#2ee6d6" stroke-opacity=".5" stroke-width="1.4"/>
+        <circle cx="24" cy="24" r="3.4" fill="#2ee6d6"/>
+        <defs><linearGradient id="lgm" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#2ee6d6"/>
+        </linearGradient></defs>
+      </svg>
+    </div>
+    <div class="pbrand-text">
+      <h1>52<span class="accent">·</span>数据中枢</h1>
+      <p>DATA TERMINAL · MAINTENANCE</p>
+    </div>
+  </div>
+
+  <div class="maintain-icon">
+    <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7">
+      <path d="M14.7 6.3a4 4 0 0 0-5 5L3 18v3h3l6.7-6.7a4 4 0 0 0 5-5l-2.4 2.4-2.6-.6-.6-2.6 2.6-2.2Z"/>
+    </svg>
+  </div>
+
+  <h2>系统维护中</h2>
+  <p id="mtMsg">系统正在维护，预计稍后恢复，请耐心等待。</p>
+  <p class="badge b-amber" style="margin-bottom:26px"><span class="dot"></span><span id="mtReset">正在读取采集状态…</span></p>
+
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+    <a class="abtn abtn-primary" id="mtAction" href="/login.html?next=/">管理员登录</a>
+    <a class="abtn abtn-line" href="/login.html">返回登录页</a>
+  </div>
+
+  <p class="auth-foot" style="border-top-color:rgba(88,158,255,.1)">维护期间大屏数据暂不可访问；管理员登录后仍可进入后台调整设置。</p>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+<script src="assets/auth.js?v=4"></script>
+</body>
+</html>

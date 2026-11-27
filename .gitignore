@@ -1,0 +1,23 @@
+# 运行时数据（含用户密码哈希、SMTP 密码、开奖库，绝不能提交）
+data/*
+!data/.htaccess
+
+# 日志与临时文件
+*.log
+_tmp*
+*.rar
+*.zip
+
+# 部署密钥（绝不能提交）
+.git-deploy/
+
+# 依赖与本地环境
+node_modules/
+.env
+.env.*
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

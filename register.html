@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>注册 | 52·数据中枢</title>
+<meta name="description" content="52数据中枢 · 授权码注册">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/auth.css?v=2">
+</head>
+<body class="auth-body" data-page="register">
+
+<div class="plat-bg" aria-hidden="true">
+  <div class="grid"></div>
+  <div class="glow-a"></div>
+  <div class="glow-b"></div>
+  <div class="scan"></div>
+</div>
+
+<div class="auth-shell">
+  <aside class="auth-aside">
+    <div class="pbrand">
+      <div class="pbrand-mark">
+        <svg viewBox="0 0 48 48" width="30" height="30" aria-hidden="true">
+          <path d="M24 4 42 14v20L24 44 6 34V14z" fill="none" stroke="url(#lg2)" stroke-width="2.4"/>
+          <path d="M24 14 33 19v10l-9 5-9-5V19z" fill="none" stroke="#2ee6d6" stroke-opacity=".5" stroke-width="1.4"/>
+          <circle cx="24" cy="24" r="3.4" fill="#2ee6d6"/>
+          <defs><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#2ee6d6"/>
+          </linearGradient></defs>
+        </svg>
+      </div>
+      <div class="pbrand-text">
+        <h1>52<span class="accent">·</span>数据中枢</h1>
+        <p>DATA TERMINAL · INVITE ONLY</p>
+      </div>
+    </div>
+
+    <div class="auth-hero">
+      <span class="auth-kicker"><i class="dot"></i> AUTHORIZATION CODE</span>
+      <h2>凭授权码<br>创建成员账号</h2>
+      <p>注册需要管理员签发的授权码。每个授权码有独立的使用次数与有效期，注册成功后即可登录数据终端。</p>
+      <ul class="auth-points">
+        <li><i>01</i><span>授权码由后台统一生成，可限制次数与有效期</span></li>
+        <li><i>02</i><span>账号注册后立即生效，管理员可随时停用</span></li>
+        <li><i>03</i><span>请勿共享账号，异常登录将被记录</span></li>
+      </ul>
+    </div>
+
+    <div class="auth-status">
+      <div class="cell"><span>上游状态</span><b id="asMarket">—</b></div>
+      <div class="cell"><span>注册通道</span><b id="asReg">—</b></div>
+      <div class="cell"><span>授权方式</span><b>邀请制</b></div>
+    </div>
+  </aside>
+
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="auth-card-head">
+        <span class="tag">SIGN UP</span>
+        <h3>授权码注册</h3>
+        <p>填写授权码与账号信息，立即开通访问权限</p>
+      </div>
+
+      <div class="aalert" id="authAlert" role="alert"></div>
+
+      <form class="auth-form" id="registerForm" novalidate>
+        <div class="afield">
+          <label for="code">授权码</label>
+          <input class="ainput" id="code" name="code" placeholder="例如：ABC-XXXX-XXXX" autocomplete="off" spellcheck="false" maxlength="32" required>
+          <p class="hint">不区分大小写，请向管理员获取</p>
+        </div>
+
+        <div class="afield">
+          <label for="username">用户名</label>
+          <input class="ainput" id="username" name="username" autocomplete="username" placeholder="3–20 位中文、字母、数字或下划线" maxlength="20" required>
+        </div>
+
+        <div class="afield-row">
+          <div class="afield">
+            <label for="password">密码</label>
+            <div class="ainput-wrap">
+              <input class="ainput" id="password" name="password" type="password" autocomplete="new-password" placeholder="至少 6 位" maxlength="64" required>
+              <button type="button" class="ainput-btn" data-toggle="password" aria-label="显示密码">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="afield">
+            <label for="password2">确认密码</label>
+            <input class="ainput" id="password2" name="password2" type="password" autocomplete="new-password" placeholder="再次输入" maxlength="64" required>
+          </div>
+        </div>
+
+        <div class="afield">
+          <label for="email">邮箱（选填）</label>
+          <input class="ainput" id="email" name="email" type="email" autocomplete="email" placeholder="用于联系，不会公开" maxlength="120">
+        </div>
+
+        <button class="abtn abtn-primary abtn-block" id="submitBtn" type="submit">注册账号</button>
+      </form>
+
+      <div class="auth-links">
+        <span>已有账号？</span>
+        <a href="/login.html">返回登录</a>
+      </div>
+
+      <p class="auth-foot">注册即表示同意仅将本平台用于数据研究，不得用于任何违法用途。<br>账号操作与登录记录将写入审计日志。</p>
+    </div>
+  </main>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+<script src="assets/auth.js?v=4"></script>
+</body>
+</html>

@@ -1,0 +1,2023 @@
+/* ============================================================
+   52·开奖数据中枢 — 前端逻辑
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const API = '/api';
+  const DRAW_INTERVAL = 210; // 秒
+
+  const $ = (s, el) => (el || document).querySelector(s);
+  const $$ = (s, el) => Array.prototype.slice.call((el || document).querySelectorAll(s));
+
+  const state = {
+    overview: null,
+    live: null,
+    offset: 0,            // 服务器时间 - 本地时间
+    target: 0,            // 下期开奖时间戳
+    interval: DRAW_INTERVAL,
+    auto: true,
+    busy: false,
+    lastIssue: null,
+    hist: { page: 1, limit: 20, q: '', size: 'all', parity: 'all' },
+    charts: {},
+    histRowsKey: '',
+    pollTimer: null,
+    tickTimer: null,
+    market: null,
+    user: null,
+    resumeAt: 0,
+    resumeKick: 0,
+    formula: { data: null, tab: 'top', market: 'oe', timer: null, loading: false },
+    pred: { data: null, market: 'oe', loading: false },
+    builtin: { data: null, loading: false },
+    trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
+  };
+
+  /* ---------------- 工具 ---------------- */
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const fmtInt = (n) => (n === null || n === undefined || isNaN(n)) ? '--' : Number(n).toLocaleString('zh-CN');
+
+  function parseSiteTime(str) {
+    if (!str) return 0;
+    const t = Date.parse(str.replace(' ', 'T') + '+08:00');
+    return isNaN(t) ? 0 : t;
+  }
+
+  function serverNow() { return Date.now() + state.offset; }
+
+  /** 单期周期：优先用「下期时间 - 本期时间」推算，默认 210 秒 */
+  function calcInterval(info) {
+    if (!info) return DRAW_INTERVAL;
+    const next = parseSiteTime(info.next), cur = parseSiteTime(info.time);
+    if (next && cur && next > cur) {
+      const d = Math.round((next - cur) / 1000);
+      if (d >= 60 && d <= 900) return d;
+    }
+    return DRAW_INTERVAL;
+  }
+
+  function clipTime(str, withDate) {
+    if (!str) return '——';
+    const t = str.replace(/-/g, '/');
+    return withDate === false ? t.slice(11, 19) : t.slice(5, 19);
+  }
+
+  function splitTime(str) {
+    if (!str) return { date: '', clock: '——' };
+    const t = String(str).replace(/-/g, '/');
+    return { date: t.slice(5, 10), clock: t.slice(11, 19) };
+  }
+
+  function toast(msg, type) {
+    const stack = $('#toastStack');
+    const el = document.createElement('div');
+    el.className = 'toast' + (type === 'error' ? ' error' : '');
+    el.innerHTML = '<i class="t-dot"></i><span></span>';
+    el.lastElementChild.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 320);
+    }, 3600);
+  }
+
+  function progress(on) {
+    const bar = $('#progressStrip');
+    if (on) {
+      bar.classList.add('on');
+      bar.style.width = '18%';
+      setTimeout(() => { if (bar.classList.contains('on')) bar.style.width = '64%'; }, 260);
+    } else {
+      bar.style.width = '100%';
+      setTimeout(() => {
+        bar.classList.remove('on');
+        bar.style.width = '0';
+      }, 340);
+    }
+  }
+
+  async function api(params, opts) {
+    const query = Object.assign({}, params);
+    const action = query.action;
+    delete query.action;
+    const qs = new URLSearchParams(query).toString();
+    const res = await fetch(API + '/' + action + (qs ? '?' + qs : ''), { cache: 'no-store' });
+    if (res.status === 401) {
+      location.href = '/login.html?next=' + encodeURIComponent(location.pathname + location.search);
+      throw new Error('登录状态已失效');
+    }
+    if (res.status === 503) {
+      let m = null;
+      try { m = await res.json(); } catch (e) {}
+      if (m && m.maintenance) { location.href = '/maintenance.html'; throw new Error('系统维护中'); }
+    }
+    if (!res.ok) {
+      let msg = 'HTTP ' + res.status;
+      try { const j = await res.json(); if (j && j.msg) msg = j.msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    const json = await res.json();
+    if (json && json.ok === false) throw new Error(json.msg || '接口异常');
+    return json;
+  }
+
+  /* ---------------- 休市 / 公告 / 账号 ---------------- */
+  function closedSpanSec(m) {
+    const st = (m.settings && m.settings.start) || m.start || '18:58';
+    const en = (m.settings && m.settings.end) || m.end || '19:33';
+    const parse = (t) => {
+      const p = String(t).split(':').map(Number);
+      return (p[0] || 0) * 3600 + (p[1] || 0) * 60;
+    };
+    let d = parse(en) - parse(st);
+    if (d <= 0) d += 86400;
+    return d;
+  }
+
+  function applyMarket(m) {
+    if (!m) return;
+    state.market = m;
+    const strip = $('#marketStrip');
+    if (strip) {
+      strip.hidden = !m.closed;
+      if (m.closed) {
+        const end = m.end || (m.settings && m.settings.end) || '--:--';
+        const sub = $('#msSub');
+        if (sub) sub.textContent = ' · ' + end + ' 自动恢复';
+      }
+    }
+    document.body.classList.toggle('market-closed', !!m.closed);
+    const btn = $('#btnRefresh');
+    if (btn) {
+      btn.disabled = !!m.closed;
+      btn.title = m.closed ? ('休市期间暂停上游拉取，' + (m.end || '') + ' 后恢复') : '立即同步上游数据';
+    }
+    const fp = $('#fpSync');
+    if (fp) {
+      fp.disabled = !!m.closed;
+      fp.title = m.closed ? '休市期间算法数据暂停更新' : '刷新算法数据';
+    }
+    const lb = $('#liveBadge');
+    if (lb) {
+      lb.innerHTML = m.closed ? '<i class="dot dot-amber"></i>休市' : '<i class="dot dot-live"></i>LIVE';
+      lb.classList.toggle('is-closed', !!m.closed);
+    }
+    tickCountdown();
+  }
+
+  function applySite(site) {
+    if (!site) return;
+    const strip = $('#noticeStrip');
+    if (strip) {
+      const txt = String(site.notice || '').trim();
+      if (site.noticeEnabled && txt) {
+        strip.hidden = false;
+        $('#noticeText').textContent = txt;
+      } else {
+        strip.hidden = true;
+      }
+    }
+    if (site.name) {
+      document.title = site.name + ' | 加拿大PC28 实时分析终端';
+      const h1 = document.querySelector('.brand-text h1');
+      if (h1) h1.innerHTML = String(site.name).split('·').map(escHtml).join('<span class="brand-accent">·</span>');
+    }
+    if (site.sub) {
+      const p = document.querySelector('.brand-text p');
+      if (p) p.textContent = site.sub;
+    }
+  }
+
+  /* ---------------- 数据加载 ---------------- */
+  async function loadOverview(silent) {
+    if (!silent) progress(true);
+    try {
+      const data = await api({ action: 'overview' });
+      state.overview = data;
+      state.offset = data.meta.serverTs - Date.now();
+      const info = data.meta.latestInfo || {};
+      state.target = parseSiteTime(info.next);
+      state.interval = calcInterval(info);
+      if (data.latest) state.lastIssue = String(data.latest.issue);
+      renderAll(data);
+      return data;
+    } catch (e) {
+      toast('概览加载失败：' + e.message, 'error');
+      throw e;
+    } finally {
+      if (!silent) progress(false);
+    }
+  }
+
+  async function loadHistory(page, opts) {
+    opts = opts || {};
+    const h = state.hist;
+    if (page) h.page = page;
+    try {
+      const data = await api({
+        action: 'history', page: h.page, limit: h.limit,
+        q: h.q, size: h.size, parity: h.parity,
+      });
+      renderTable(data, opts);
+      return data;
+    } catch (e) {
+      toast('明细加载失败：' + e.message, 'error');
+      throw e;
+    }
+  }
+
+  /* ---------------- 渲染：首屏 ---------------- */
+  function renderAll(d) {
+    applySite(d.meta.site);
+    applyMarket(d.meta.market);
+    renderLatest(d.latest, d);
+    renderCountdownMeta(d.meta);
+    renderKpis(d.stats, d.meta);
+    renderInsights(d);
+    renderCharts(d.charts, d.stats);
+    $('#coverageChip').innerHTML = '<i class="dot dot-blue"></i>历史覆盖 ' +
+      (d.meta.coverage.days || 0) + ' 天 / ' + fmtInt(d.meta.coverage.total) + ' 期';
+    $('#lastSync').textContent = clipTime(d.meta.lastSync);
+    $('#footSync').textContent = '最近同步 ' + clipTime(d.meta.lastSync, true);
+  }
+
+  function renderLatest(latest, d) {
+    if (!latest) return;
+    const panel = $('#drawPanel');
+    panel.classList.remove('updating');
+    void panel.offsetWidth;
+    panel.classList.add('updating');
+
+    $('#latestIssue').textContent = '第 ' + latest.issue + ' 期';
+    $('#latestTime').textContent = clipTime(latest.time, true);
+
+    const balls = $$('#balls .ball');
+    latest.num.forEach((n, i) => {
+      if (balls[i]) { balls[i].textContent = n; }
+    });
+
+    $('#latestSum').textContent = latest.sum;
+    $('#latestSumSub').textContent = (latest.big ? '大区（14-27）' : '小区（0-13）') + ' · 尾数 ' + latest.tail;
+
+    $('#resultTags').innerHTML =
+      '<span class="tag ' + (latest.big ? 'tag-big' : 'tag-small') + '">' + (latest.big ? '大' : '小') + '</span>' +
+      '<span class="tag ' + (latest.odd ? 'tag-odd' : 'tag-even') + '">' + (latest.odd ? '单' : '双') + '</span>';
+
+    $('#latestCombo').textContent = latest.combo;
+    $('#latestShape').textContent = latest.shape;
+    $('#latestTail').textContent = latest.tail;
+    if (d && d.stats && d.stats.today) $('#todayCount').textContent = d.stats.today.count + ' 期';
+    if (d) $('#totalCount').textContent = fmtInt(d.meta.coverage.total);
+  }
+
+  function renderCountdownMeta(meta) {
+    const info = meta.latestInfo || {};
+    $('#nextIssue').textContent = '第 ' + (info.nextissue || '——') + ' 期';
+    $('#cdIssue').textContent = info.issue ? ('#' + info.issue) : '——';
+    $('#cdTime').textContent = clipTime(info.time, false);
+    $('#nextIssue').title = '下期开奖时间 ' + (info.next || '');
+    tickCountdown();
+  }
+
+  function tickCountdown() {
+    const el = $('#countdown');
+    if (!el) return;
+    const panel = document.querySelector('.countdown-panel');
+    const mk = state.market;
+    if (mk && mk.closed) {
+      const remain = Math.max(0, Math.ceil(((mk.resumeAt || 0) - serverNow()) / 1000));
+      const mm = Math.floor(remain / 60), ss = remain % 60;
+      const txt = remain > 0 ? pad2(mm) + ':' + pad2(ss) : '恢复中';
+      if (el.textContent !== txt) el.textContent = txt;
+      el.classList.remove('warn', 'hot', 'is-drawing');
+      el.classList.add('is-closed');
+      if (panel) { panel.classList.add('is-closed'); panel.classList.remove('is-drawing'); }
+      const lbl = $('#ringLabel');
+      if (lbl) lbl.textContent = remain > 0 ? '休市 · 距恢复采集' : '即将恢复采集';
+      const nextEl = $('#nextIssue');
+      if (nextEl) {
+        const end = mk.end || (mk.settings && mk.settings.end) || '';
+        nextEl.textContent = end ? end + ' 恢复采集' : '等待恢复采集';
+      }
+      const ring = $('#ringBar');
+      if (ring) {
+        const C = 2 * Math.PI * 86;
+        const total = closedSpanSec(mk) || 2100;
+        const p = Math.min(1, Math.max(0, 1 - remain / total));
+        ring.style.strokeDasharray = C.toFixed(2);
+        ring.style.strokeDashoffset = (C * (1 - p)).toFixed(2);
+      }
+      const msCount = $('#msCount');
+      if (msCount) msCount.textContent = remain > 0 ? pad2(Math.floor(remain / 60)) + ':' + pad2(remain % 60) : '恢复中';
+      if (remain <= 0 && state.auto && !state.busy) {
+        const now = Date.now();
+        if (now - state.resumeKick > 10000) {
+          state.resumeKick = now;
+          pollLive().then(() => loadOverview(true)).catch(() => {});
+        }
+      }
+      return;
+    }
+    el.classList.remove('is-closed');
+    if (panel) panel.classList.remove('is-closed');
+    if (!state.target) {
+      el.textContent = '--:--';
+      el.classList.remove('warn', 'hot', 'is-drawing');
+      if (panel) panel.classList.remove('is-drawing');
+      const lbl = $('#ringLabel');
+      if (lbl) lbl.textContent = '距下期开奖';
+      return;
+    }
+    const remain = Math.max(0, Math.ceil((state.target - serverNow()) / 1000));
+    const drawing = remain <= 0;
+    if (panel) panel.classList.toggle('is-drawing', drawing);
+    el.classList.toggle('is-drawing', drawing);
+    const ringLabel = $('#ringLabel');
+    if (ringLabel) ringLabel.textContent = drawing ? '正在开奖 · 等待结果' : '距下期开奖';
+
+    if (drawing) {
+      if (el.textContent !== '开奖中') el.textContent = '开奖中';
+    } else {
+      const mm = Math.floor(remain / 60), ss = remain % 60;
+      const txt = pad2(mm) + ':' + pad2(ss);
+      if (el.textContent !== txt) el.textContent = txt;
+    }
+    el.classList.toggle('warn', !drawing && remain <= 60 && remain > 15);
+    el.classList.toggle('hot', !drawing && remain <= 15);
+    const ring = $('#ringBar');
+    const C = 2 * Math.PI * 86;
+    const p = Math.min(1, Math.max(0, remain / state.interval));
+    ring.style.strokeDasharray = C.toFixed(2);
+    ring.style.strokeDashoffset = (C * (1 - p)).toFixed(2);
+    $('#liveBadge').style.opacity = remain > 0 ? '1' : '.4';
+
+    // 到点未更新：自动补一次同步（5 秒节流）
+    if (remain === 0 && state.auto && !state.busy) {
+      const now = Date.now();
+      if (!state.zeroAt || now - state.zeroAt > 5000) {
+        state.zeroAt = now;
+        pollLive();
+      }
+    }
+  }
+
+  /* ---------------- 渲染：KPI ---------------- */
+  function renderKpis(stats, meta) {
+    const w = stats.w100, today = stats.today, all = stats.all;
+
+    $('#kpiBigPct').textContent = w.bigPct;
+    $('#kpiBigN').textContent = '大 ' + w.big;
+    $('#kpiSmallN').textContent = '小 ' + w.small;
+    $('#segBig').style.width = w.bigPct + '%';
+    $('#segSmall').style.width = (100 - w.bigPct) + '%';
+    const bigDiff = Math.abs(w.bigPct - 50).toFixed(1) + '%';
+    $('#kpiBigTag').textContent = (w.big >= w.small ? '大占优 +' : '小占优 +') + bigDiff;
+
+    $('#kpiOddPct').textContent = w.oddPct;
+    $('#kpiOddN').textContent = '单 ' + w.odd;
+    $('#kpiEvenN').textContent = '双 ' + w.even;
+    $('#segOdd').style.width = w.oddPct + '%';
+    $('#segEven').style.width = (100 - w.oddPct) + '%';
+    $('#kpiOddTag').textContent = w.odd >= w.even ? '单占优' : '双占优';
+
+    $('#kpiAvgSum').textContent = w.avgSum;
+    $('#todayAvg').textContent = today.avgSum;
+    $('#yestAvg').textContent = (state.overview && state.overview.compare.yesterday.avgSum) || '--';
+
+    const sb = w.streakBig, so = w.streakOdd;
+    $('#kpiStreak').textContent = Math.abs(sb) >= Math.abs(so) ? Math.abs(sb) : Math.abs(so);
+    $('#kpiStreakUnit').textContent = '期连' + (Math.abs(sb) >= Math.abs(so) ? (sb > 0 ? '大' : '小') : (so > 0 ? '单' : '双'));
+    const pb = $('#streakBigPill'), po = $('#streakOddPill');
+    pb.textContent = '大小 ' + (sb > 0 ? '大 ×' + sb : '小 ×' + Math.abs(sb));
+    pb.className = 'pill ' + (sb > 0 ? 'on-big' : 'on-small');
+    po.textContent = '单双 ' + (so > 0 ? '单 ×' + so : '双 ×' + Math.abs(so));
+    po.className = 'pill ' + (so > 0 ? 'on-odd' : 'on-even');
+    $('#maxStreakTxt').textContent = w.maxStreakBig.dir + '×' + w.maxStreakBig.len;
+
+    $('#kpiTotal').textContent = fmtInt(meta.coverage.total);
+    $('#kpiDays').textContent = meta.coverage.days;
+    $('#kpiRange').textContent = clipTime(meta.coverage.from, true) + ' ~ ' + clipTime(meta.coverage.to, true);
+
+    // 迷你柱状（近 12 期和值）
+    const spark = $('#avgSpark');
+    const sums = (state.overview && state.overview.charts.trend.sums || []).slice(-14);
+    spark.innerHTML = sums.map(v =>
+      '<i style="height:' + Math.max(8, Math.round(v / 27 * 100)) + '%"></i>'
+    ).join('');
+  }
+
+  /* ---------------- 渲染：洞察 ---------------- */
+  function renderInsights(d) {
+    const w = d.stats.w100, c = d.charts, cmp = d.compare;
+    const bias = w.bigPct >= 50 ? '大' : '小';
+    const biasVal = Math.abs(w.bigPct - 50);
+    const oddBias = w.oddPct >= 50 ? '单' : '双';
+    const sumDist = c.sumDist || [];
+    let peak = 0, peakN = 0;
+    sumDist.forEach((n, i) => { if (n > peakN) { peakN = n; peak = i; } });
+    const digitFreq = c.digitFreq || [];
+    let hotD = 0, hotN = 0;
+    digitFreq.forEach((n, i) => { if (n > hotN) { hotN = n; hotD = i; } });
+    const omit = c.digitOmit || [];
+    let coldD = 0, coldN = -1;
+    omit.forEach((n, i) => { if (n > coldN) { coldN = n; coldD = i; } });
+
+    const t = cmp.today, y = cmp.yesterday;
+    const cmpTxt = (t.avgSum !== null && y.avgSum !== null)
+      ? '今日平均和值 <b class="hl">' + t.avgSum + '</b> 对比昨日 <b>' + y.avgSum + '</b>'
+      : '今日已收录 <b>' + t.count + '</b> 期';
+
+    const items = [
+      ['01', '近 100 期 <span class="hl-' + (bias === '大' ? 'red' : 'cyan') + '">' + bias + '</span> 占 <b>' + w.bigPct + '%</b>，' +
+        (biasVal < 2 ? '接近理论均衡' : '偏离均衡 <b class="hl">' + biasVal.toFixed(1) + '</b> 个百分点') +
+        '；单双方面 <span class="hl">' + oddBias + '</span> 占 <b>' + w.oddPct + '%</b>。'],
+      ['02', '当前连开：大小 <b class="hl">' + (w.streakBig > 0 ? '大 ×' + w.streakBig : '小 ×' + Math.abs(w.streakBig)) +
+        '</b>，单双 <b class="hl">' + (w.streakOdd > 0 ? '单 ×' + w.streakOdd : '双 ×' + Math.abs(w.streakOdd)) +
+        '</b>；近 100 期最长连为 <b>' + w.maxStreakBig.dir + ' × ' + w.maxStreakBig.len + '</b>。'],
+      ['03', '近 500 期和值峰值出现在 <b class="hl">' + peak + '</b>（<b>' + peakN + '</b> 次），覆盖期数 <b>' + d.meta.coverage.total +
+        '</b>；' + cmpTxt + '。'],
+      ['04', '号码 0-9 冷热：<b class="hl">' + hotD + '</b> 最热（' + hotN + ' 次）；<b class="hl">' + coldD +
+        '</b> 当前遗漏 <b>' + coldN + '</b> 期，为最大遗漏值。'],
+    ];
+    $('#insights').innerHTML = items.map(it =>
+      '<div class="insight"><span class="ic">' + it[0] + '</span><div>' + it[1] + '</div></div>'
+    ).join('');
+  }
+
+  /* ---------------- 渲染：图表 ---------------- */
+  const COLORS = {
+    text: '#7e92af', line: 'rgba(88,158,255,.14)', grid: 'rgba(88,158,255,.08)',
+    big: '#ff5f7e', small: '#2ee6d6', odd: '#f4c46a', even: '#4c8dff', blue: '#4c8dff',
+  };
+
+  function ec(id) {
+    const dom = document.getElementById(id);
+    if (!dom) return null;
+    if (!state.charts[id]) {
+      state.charts[id] = echarts.init(dom, null, { renderer: 'canvas' });
+    }
+    return state.charts[id];
+  }
+
+  const axisCommon = {
+    axisLine: { lineStyle: { color: 'rgba(88,158,255,.22)' } },
+    axisTick: { show: false },
+    axisLabel: { color: COLORS.text, fontSize: 10 },
+    splitLine: { lineStyle: { color: COLORS.grid, type: 'dashed' } },
+  };
+
+  function tooltipBase(extra) {
+    return Object.assign({
+      backgroundColor: 'rgba(8,18,34,.96)',
+      borderColor: 'rgba(88,158,255,.35)',
+      borderWidth: 1,
+      padding: [9, 12],
+      textStyle: { color: '#dbe9fb', fontSize: 12 },
+      extraCssText: 'box-shadow:0 12px 32px -10px rgba(0,0,0,.9);border-radius:8px;',
+    }, extra || {});
+  }
+
+  function renderCharts(charts, stats) {
+    renderTrend(charts.trend);
+    renderDonut(stats.w500);
+    renderSumDist(charts.sumDist, stats.w500);
+    renderDigits(charts.digitFreq, charts.digitOmit);
+    renderHour(charts.hour);
+    renderCombo(charts.combo, stats.w500.count);
+  }
+
+  function renderTrend(t) {
+    const chart = ec('chartTrend');
+    if (!chart) return;
+    const xs = t.issues.map(i => String(i).slice(-4));
+    const points = t.sums.map((v, i) => ({
+      value: [i, v],
+      itemStyle: { color: t.big[i] ? COLORS.big : COLORS.small },
+    }));
+    chart.setOption({
+      animationDuration: 600,
+      grid: { left: 38, right: 16, top: 26, bottom: 26 },
+      tooltip: tooltipBase({
+        trigger: 'axis',
+        axisPointer: { type: 'line', lineStyle: { color: 'rgba(46,230,214,.35)' } },
+        formatter: function (ps) {
+          const p = ps[0];
+          if (!p) return '';
+          const i = p.dataIndex;
+          return '<b>第 ' + t.issues[i] + ' 期</b><br/>' +
+            '号码 <b style="color:#8fd0ff">' + t.num[i].join(' · ') + '</b><br/>' +
+            '和值 <b>' + t.sums[i] + '</b> · ' + t.combo[i] + '<br/>' +
+            '<span style="color:#7e92af">' + t.time[i] + '</span>';
+        },
+      }),
+      xAxis: Object.assign({}, axisCommon, {
+        type: 'category', data: xs, boundaryGap: false,
+        axisLabel: { color: COLORS.text, fontSize: 10, interval: Math.ceil(xs.length / 10) },
+        splitLine: { show: false },
+      }),
+      yAxis: Object.assign({}, axisCommon, {
+        type: 'value', min: 0, max: 27, interval: 9,
+      }),
+      series: [
+        {
+          name: '和值',
+          type: 'line',
+          smooth: 0.18,
+          symbol: 'none',
+          lineStyle: { width: 1.6, color: 'rgba(76,141,255,.75)' },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(76,141,255,.28)' },
+              { offset: 1, color: 'rgba(76,141,255,0)' },
+            ]),
+          },
+          data: t.sums,
+          markLine: {
+            silent: true, symbol: 'none',
+            lineStyle: { color: 'rgba(244,196,106,.55)', type: 'dashed', width: 1 },
+            label: { formatter: '13.5', color: '#c9a25a', fontSize: 10, position: 'end' },
+            data: [{ yAxis: 13.5 }],
+          },
+          z: 2,
+        },
+        {
+          name: '点位', type: 'scatter', data: points,
+          symbolSize: 5.5,
+          itemStyle: { shadowBlur: 8, shadowColor: 'rgba(0,0,0,.6)' },
+          z: 3,
+        },
+      ],
+    }, true);
+  }
+
+  function renderDonut(w) {
+    const chart = ec('chartDonut');
+    if (!chart) return;
+    const base = {
+      type: 'pie', radius: ['64%', '86%'], avoidLabelOverlap: true,
+      label: { show: false }, labelLine: { show: false },
+      itemStyle: { borderColor: 'rgba(6,13,26,.9)', borderWidth: 3 },
+      emphasis: { scale: true, scaleSize: 4 },
+    };
+    chart.setOption({
+      animationDuration: 700,
+      tooltip: tooltipBase({ trigger: 'item', formatter: '{b}：{c} 期（{d}%）' }),
+      series: [
+        Object.assign({}, base, {
+          name: '大小', center: ['25%', '50%'],
+          data: [
+            { value: w.big, name: '大', itemStyle: { color: COLORS.big } },
+            { value: w.small, name: '小', itemStyle: { color: COLORS.small } },
+          ],
+        }),
+        Object.assign({}, base, {
+          name: '单双', center: ['75%', '50%'],
+          data: [
+            { value: w.odd, name: '单', itemStyle: { color: COLORS.odd } },
+            { value: w.even, name: '双', itemStyle: { color: COLORS.even } },
+          ],
+        }),
+      ],
+    }, true);
+
+    // DOM 中心标签，避免画布文字模糊
+    const dcSize = $('#dcSize'), dcParity = $('#dcParity');
+    if (dcSize) {
+      dcSize.querySelector('b').textContent = '大 ' + w.bigPct + '%';
+      dcSize.querySelector('span').textContent = '小 ' + (100 - w.bigPct).toFixed(1) + '%';
+    }
+    if (dcParity) {
+      dcParity.querySelector('b').textContent = '单 ' + w.oddPct + '%';
+      dcParity.querySelector('span').textContent = '双 ' + (100 - w.oddPct).toFixed(1) + '%';
+    }
+  }
+
+  function renderSumDist(dist, w) {
+    const chart = ec('chartSum');
+    if (!chart) return;
+    let peak = 0, peakN = 0;
+    dist.forEach((n, i) => { if (n > peakN) { peakN = n; peak = i; } });
+    const tag = $('#sumPeakTag');
+    if (tag) tag.textContent = '峰值 ' + peak + '（' + peakN + ' 次）';
+
+    chart.setOption({
+      animationDuration: 600,
+      grid: { left: 34, right: 14, top: 26, bottom: 24 },
+      tooltip: tooltipBase({ trigger: 'axis', formatter: function (ps) {
+        const i = ps[0].dataIndex;
+        return '和值 <b>' + i + '</b> · ' + dist[i] + ' 次' +
+          '<br/><span style="color:#7e92af">占比 ' + (w.count ? (dist[i] * 100 / w.count).toFixed(1) : 0) + '%</span>';
+      }}),
+      xAxis: Object.assign({}, axisCommon, {
+        type: 'category', data: dist.map((_, i) => i),
+        axisLabel: { color: COLORS.text, fontSize: 9, interval: 1 },
+        splitLine: { show: false },
+      }),
+      yAxis: Object.assign({}, axisCommon, { type: 'value', name: '', minInterval: 1 }),
+      series: [{
+        type: 'bar',
+        data: dist.map((n, i) => ({
+          value: n,
+          itemStyle: {
+            borderRadius: [3, 3, 0, 0],
+            color: i <= 13
+              ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#2ee6d6' }, { offset: 1, color: 'rgba(31,120,150,.18)' }])
+              : new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#ff7d95' }, { offset: 1, color: 'rgba(150,40,60,.18)' }]),
+          },
+        })),
+        barWidth: '62%',
+        markLine: {
+          silent: true, symbol: 'none',
+          lineStyle: { color: 'rgba(244,196,106,.4)', type: 'dashed' },
+          data: [{ xAxis: 13.5 }],
+        },
+      }],
+    }, true);
+  }
+
+  function renderDigits(freq, omit) {
+    const chart = ec('chartDigit');
+    if (!chart) return;
+    chart.setOption({
+      animationDuration: 600,
+      grid: { left: 36, right: 40, top: 26, bottom: 22 },
+      tooltip: tooltipBase({ trigger: 'axis' , formatter: function (ps) {
+        const i = ps[0].dataIndex;
+        return '数字 <b>' + i + '</b><br/>出现 <b>' + freq[i] + '</b> 次<br/>当前遗漏 <b>' + omit[i] + '</b> 期';
+      }}),
+      legend: { show: false },
+      xAxis: Object.assign({}, axisCommon, {
+        type: 'category', data: freq.map((_, i) => i),
+        axisLabel: { color: '#a9c2e0', fontSize: 11 },
+        splitLine: { show: false },
+      }),
+      yAxis: [
+        Object.assign({}, axisCommon, { type: 'value', name: '次数', nameTextStyle: { color: COLORS.text, fontSize: 9 } }),
+        Object.assign({}, axisCommon, { type: 'value', name: '遗漏', nameTextStyle: { color: COLORS.text, fontSize: 9 }, splitLine: { show: false } }),
+      ],
+      series: [
+        {
+          name: '出现次数', type: 'bar', data: freq, barWidth: '52%',
+          itemStyle: {
+            borderRadius: [4, 4, 0, 0],
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(76,141,255,.95)' },
+              { offset: 1, color: 'rgba(76,141,255,.12)' },
+            ]),
+          },
+          label: { show: true, position: 'top', color: '#9fb9d9', fontSize: 9, fontFamily: 'Bahnschrift' },
+        },
+        {
+          name: '遗漏', type: 'line', yAxisIndex: 1, data: omit,
+          smooth: 0.3, symbol: 'circle', symbolSize: 5,
+          lineStyle: { color: COLORS.odd, width: 1.6, type: 'dashed' },
+          itemStyle: { color: COLORS.odd, shadowBlur: 6, shadowColor: 'rgba(244,196,106,.7)' },
+        },
+      ],
+    }, true);
+  }
+
+  function renderHour(hour) {
+    const chart = ec('chartHour');
+    if (!chart) return;
+    const hours = hour.map(h => pad2(h.hour) + ':00');
+    chart.setOption({
+      animationDuration: 600,
+      grid: { left: 36, right: 34, top: 26, bottom: 22 },
+      tooltip: tooltipBase({ trigger: 'axis', formatter: function (ps) {
+        const i = ps[0].dataIndex, h = hour[i];
+        if (!h.count) return h.hour + ':00 · 无数据';
+        return '<b>' + pad2(h.hour) + ':00</b> 时段（' + h.count + ' 期）<br/>' +
+          '平均和值 <b>' + h.avgSum + '</b><br/>大占比 <b>' + h.bigPct + '%</b> · 单占比 <b>' + h.oddPct + '%</b>';
+      }}),
+      xAxis: Object.assign({}, axisCommon, {
+        type: 'category', data: hours, splitLine: { show: false },
+        axisLabel: { color: COLORS.text, fontSize: 9, interval: 3 },
+      }),
+      yAxis: [
+        Object.assign({}, axisCommon, { type: 'value', min: 8, max: 20, splitLine: { show: false }, axisLabel: { show: false } }),
+        Object.assign({}, axisCommon, { type: 'value', min: 0, max: 60, splitLine: { show: false }, axisLabel: { show: false } }),
+      ],
+      series: [
+        {
+          type: 'bar', yAxisIndex: 1, data: hour.map(h => h.count),
+          barWidth: '46%',
+          itemStyle: { color: 'rgba(76,141,255,.16)', borderRadius: [2, 2, 0, 0] },
+        },
+        {
+          type: 'line', data: hour.map(h => h.avgSum),
+          smooth: 0.25, symbol: 'none',
+          lineStyle: { color: COLORS.small, width: 2, shadowBlur: 10, shadowColor: 'rgba(46,230,214,.5)' },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(46,230,214,.22)' },
+              { offset: 1, color: 'rgba(46,230,214,0)' },
+            ]),
+          },
+          markLine: {
+            silent: true, symbol: 'none',
+            lineStyle: { color: 'rgba(244,196,106,.4)', type: 'dashed' },
+            label: { show: false },
+            data: [{ yAxis: 13.5 }],
+          },
+        },
+      ],
+    }, true);
+  }
+
+  function renderCombo(combo, total) {
+    const keys = ['大单', '大双', '小单', '小双'];
+    const els = $$('#comboGrid .combo-item');
+    const max = Math.max.apply(null, keys.map(k => combo[k] || 0)) || 1;
+    els.forEach((el, i) => {
+      const k = keys[i], n = combo[k] || 0;
+      el.querySelector('span').textContent = k;
+      el.querySelector('b').textContent = n + ' 次';
+      el.querySelector('b').title = total ? ((n * 100 / total).toFixed(1) + '%') : '';
+      el.querySelector('i').style.width = (n / max * 100) + '%';
+    });
+  }
+
+  /* ---------------- 渲染：表格 ---------------- */
+  function renderTable(data, opts) {
+    const tbody = $('#tableBody');
+    const key = data.page + '|' + data.total + '|' + state.hist.q + '|' + state.hist.size + '|' + state.hist.parity;
+    const isNewPage = key !== state.histRowsKey;
+
+    if (!data.rows.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-row">没有匹配的开奖记录</td></tr>';
+    } else {
+      tbody.innerHTML = data.rows.map(r => `
+        <tr data-issue="${r.issue}" class="${(state.lastIssue === String(r.issue) && opts && opts.flash) ? 'flash' : ''}">
+          <td class="td-issue">${r.issue}</td>
+          <td class="td-time"><span class="t-date">${splitTime(r.time).date}</span><span class="t-clock">${splitTime(r.time).clock}</span></td>
+          <td><span class="mini-balls">${r.num.map(n => `<span class="mini-ball">${n}</span>`).join('')}</span></td>
+          <td class="td-sum"><b>${r.sum}</b></td>
+          <td><span class="chip ${r.big ? 'chip-big' : 'chip-small'}">${r.big ? '大' : '小'}</span></td>
+          <td><span class="chip ${r.odd ? 'chip-odd' : 'chip-even'}">${r.odd ? '单' : '双'}</span></td>
+          <td><span class="chip chip-shape">${r.combo}</span></td>
+          <td><span class="chip chip-shape">${r.shape}</span></td>
+          <td><span class="chip chip-num">${r.tail}</span></td>
+        </tr>`).join('') + '</tr>';
+    }
+    state.histRowsKey = key;
+
+    const a = data.agg;
+    $('#tableAgg').innerHTML = '共 <b>' + fmtInt(data.total) + '</b> 条 · 筛选区间 大 <b>' + a.bigPct + '%</b> · 单 <b>' +
+      a.oddPct + '%</b> · 平均和值 <b>' + a.avgSum + '</b>';
+
+    renderPager(data);
+    if (isNewPage && opts && opts.scroll) {
+      $('.table-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function renderPager(data) {
+    const box = $('#pager');
+    const total = data.pages, cur = data.page;
+    const items = [];
+    items.push(`<span class="pg ${cur <= 1 ? 'disabled' : ''}" data-page="${cur - 1}">‹</span>`);
+
+    const pages = [];
+    if (total <= 7) {
+      for (let i = 1; i <= total; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      let start = Math.max(2, cur - 1), end = Math.min(total - 1, cur + 1);
+      if (cur <= 3) { start = 2; end = 4; }
+      if (cur >= total - 2) { start = total - 3; end = total - 1; }
+      if (start > 2) pages.push('…');
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < total - 1) pages.push('…');
+      pages.push(total);
+    }
+    pages.forEach(p => {
+      if (p === '…') items.push('<span class="pg gap">…</span>');
+      else items.push(`<span class="pg ${p === cur ? 'active' : ''}" data-page="${p}">${p}</span>`);
+    });
+    items.push(`<span class="pg ${cur >= total ? 'disabled' : ''}" data-page="${cur + 1}">›</span>`);
+    box.innerHTML = items.join('');
+  }
+
+  /* ---------------- 最优预测方案 ---------------- */
+  const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+
+  function fpPickClass(p) {
+    if (p && p.indexOf('+') >= 0) return 'duo';
+    if (p && /^[大小][单双]$/.test(p)) return 'combo';
+    return p === '单' ? 'odd'
+      : p === '双' ? 'even'
+      : p === '大' ? 'big'
+      : p === '小' ? 'small' : '';
+  }
+
+  function fpStrip(recent) {
+    if (!recent || !recent.length) return '<span class="fp-strip"></span>';
+    return '<span class="fp-strip">' + recent.map((r, i) => {
+      const title = escHtml(r.issue + ' · ' + (r.hit ? '中' : '错'));
+      return '<i class="' + (r.hit ? 'hit' : 'miss') + (i === recent.length - 1 ? ' latest' : '') + '" title="' + title + '"></i>';
+    }).join('') + '</span>';
+  }
+
+  function fpSetStatus(kind, text) {
+    const el = $('#fpStatus');
+    if (!el) return;
+    el.className = 'fp-status is-' + kind;
+    el.innerHTML = '<i class="dot"></i><span></span>';
+    el.lastElementChild.textContent = text;
+  }
+
+  async function loadFormulas(force) {
+    const f = state.formula;
+    if (f.loading) return f.data;
+    f.loading = true;
+    fpSetStatus('loading', force ? '正在抓取算法…' : '更新中…');
+    try {
+      const data = await api({ action: force ? 'formulas/sync' : 'formulas' });
+      f.data = data;
+      renderFormula(data);
+      const mk = data.markets && data.markets[f.market];
+      if (force) toast('算法已刷新：' + (mk && mk.status && mk.status.text || '完成'));
+      return data;
+    } catch (e) {
+      const has = !!f.data;
+      fpSetStatus('err', has ? '算法同步失败 · 显示上次结果' : '算法同步失败');
+      if (!has && $('#fpBody')) {
+        $('#fpBody').innerHTML = '<tr><td colspan="10" class="fp-empty">算法数据加载失败：' + escHtml(e.message) + '</td></tr>';
+      }
+      if (force) toast('算法刷新失败：' + e.message, 'error');
+      return null;
+    } finally {
+      f.loading = false;
+    }
+  }
+
+  function renderFormula(d) {
+    if (!d) return;
+    const market = state.formula.market === 'bs' ? 'bs' : 'oe';
+    const isSize = market === 'bs';
+    const mk = (d.markets && d.markets[market]) || {};
+    const c = mk.consensus || {};
+    const st = mk.status || {};
+    const labels = c.labels || (isSize ? ['大', '小'] : ['单', '双']);
+    const counts = c.counts || [0, 0];
+    $('#fpIssue').textContent = mk.targetIssue || d.targetIssue || '——';
+    $('#fpSub').textContent = 'DABAI FORMULA RANKING · ' + (isSize ? '大小' : '单双') + '免费算法 · 逐期实测复核';
+    $('#fpSub2').textContent = 'FORMULA VERIFICATION · ' + (isSize ? '大小' : '单双') + '免费算法 · 评分排序';
+
+    const kind = st.code === 'aligned' ? 'ok' : st.code === 'lag' ? 'lag' : st.code === 'ahead' ? 'err' : 'loading';
+    const mkErr = d.error && !(mk.coverage && mk.coverage.formulas);
+    fpSetStatus(kind, mkErr ? ('同步异常：' + d.error) : (st.text || '等待数据'));
+
+    // —— 玩法切换 ——
+    $$('.fp-market button').forEach((b) => b.classList.toggle('active', b.dataset.market === market));
+    $('#fpHero').classList.toggle('is-size', isSize);
+
+    // —— 共识徽标 ——
+    const noReady = !(c.ready > 0);
+    const low = !noReady && (c.level === 'low' || !c.pick);
+    $('#fpHero').classList.toggle('is-wait', noReady);
+    const pickEl = $('#fpPick');
+    pickEl.className = 'fp-pick' + (noReady || low ? ' split' : ' ' + fpPickClass(c.pick));
+    pickEl.textContent = noReady ? '等待' : low ? '分歧' : c.pick;
+
+    const lv = $('#fpLevel');
+    lv.className = 'fp-level ' + (noReady ? 'low' : (c.level || 'low'));
+    lv.textContent = noReady ? '待发布' : c.level === 'high' ? '高一致' : c.level === 'mid' ? '一般' : '分歧';
+
+    const pool = c.pool || 0;
+    if (noReady) {
+      $('#fpPickSub').textContent = '站点尚未发布第 ' + (mk.targetIssue || d.targetIssue || '——') + ' 期预测，通常在开奖前 1–2 分钟更新';
+    } else if (low) {
+      $('#fpPickSub').textContent = 'Top ' + pool + ' 算法' + labels[0] + ' ' + (counts[0] || 0) + ' · ' + labels[1] + ' ' + (counts[1] || 0) + '，未形成一致，建议观望';
+    } else {
+      $('#fpPickSub').textContent = 'Top ' + pool + ' 算法中 ' + Math.max(counts[0] || 0, counts[1] || 0) + ' 个下期看「' + c.pick + '」';
+    }
+    $('#fpLabelA').textContent = labels[0];
+    $('#fpLabelB').textContent = labels[1];
+    $('#fpOddN').textContent = counts[0] || 0;
+    $('#fpEvenN').textContent = counts[1] || 0;
+    $('#fpPct').textContent = noReady ? '--' : (c.pct || 0) + '%';
+
+    const w = c.weights || [0, 0];
+    const tw = (w[0] || 0) + (w[1] || 0);
+    const leftW = noReady ? 50 : tw ? (w[0] / tw) * 100 : 50;
+    $('#fpMeterOdd').style.width = leftW + '%';
+    $('#fpMeterEven').style.width = (100 - leftW) + '%';
+
+    const reasons = mk.reasons || [];
+    $('#fpReasons').innerHTML = reasons.map((r) => '<li>' + escHtml(r) + '</li>').join('');
+    $('#fpSchemesLabel').textContent = noReady ? '综合评分最高的算法 · 下期预测待发布'
+      : low ? '综合评分最高的算法' : '与推荐同向的最优算法 · ' + c.pick;
+
+    // —— Top3 方案卡 ——
+    const box = $('#fpSchemes');
+    const schemes = mk.schemes || [];
+    if (!schemes.length) {
+      box.innerHTML = '<article class="fp-scheme"><div class="fs-head"><span class="fs-name">暂无可评估算法</span></div><div class="fs-pick-label">等待站点发布预测</div></article>';
+    } else {
+      box.innerHTML = schemes.map((s, i) => {
+        const streakTxt = s.streak && s.streak.len
+          ? (s.streak.dir === 'hit' ? '连中 ' : '连错 ') + s.streak.len
+          : '—';
+        const streakCls = s.streak && s.streak.dir === 'miss' ? 'miss' : 'hit';
+        const n10 = Math.min(10, s.n || 10) || 10;
+        return '<article class="fp-scheme' + (i === 0 ? ' rank-1' : '') + '">' +
+          '<div class="fs-head"><span class="fs-rank">0' + (i + 1) + '</span>' +
+          '<span class="fs-name" title="' + escHtml(s.name) + '">' + escHtml(s.name) + '</span>' +
+          '<span class="fs-score">' + s.score.toFixed(1) + '</span></div>' +
+          '<div class="fs-pick-row"><span class="fs-pick ' + fpPickClass(s.pred) + '">' + escHtml(s.pred || '—') + '</span>' +
+          '<span class="fs-pick-label">下期预测<b>' + (s.pred ? '第 ' + escHtml(mk.targetIssue || d.targetIssue || '—') + ' 期' : '待站点发布') + '</b></span></div>' +
+          '<div class="fs-strip-row"><span>近 10 期</span>' + fpStrip((s.recent || []).slice(-10)) +
+          '<b>' + s.hit10 + '/' + n10 + '</b></div>' +
+          '<div class="fs-metrics">' +
+          '<div><i>近 20</i><b>' + (s.rate20 || 0) + '%</b></div>' +
+          '<div><i>当前连续</i><b class="' + streakCls + '">' + streakTxt + '</b></div>' +
+          '<div><i>站内正确率</i><b>' + (s.acc || 0) + '%</b></div>' +
+          '</div>' +
+          '<div class="fs-nodes"><span class="fs-nodes-head">近期节点 · 预测 / 和值</span>' +
+          (s.recent || []).slice(-4).reverse().map((n) => (
+            '<div class="fs-node"><span class="fs-node-issue">' + escHtml(String(n.issue).slice(-4)) + '</span>' +
+            '<b class="' + fpPickClass(n.pred) + '">' + escHtml(n.pred) + '</b>' +
+            '<span class="fs-node-sum">和 ' + (n.sum == null ? '—' : n.sum) + '</span>' +
+            '<em class="' + (n.hit ? 'hit' : 'miss') + '">' + (n.hit ? '中' : '错') + '</em></div>'
+          )).join('') + '</div>' +
+          '<div class="fs-foot"><span>最高连中 <b>' + (s.bestHit || 0) + '</b> · 连错 <b>' + (s.bestMiss || 0) + '</b></span>' +
+          '<a class="fp-link" href="http://www.dabaisf.com:666/index.php?s=yuce&id=' + encodeURIComponent(s.id) + '" target="_blank" rel="noopener nofollow">明细</a></div>' +
+          '</article>';
+      }).join('');
+    }
+
+    $('#fpAllN').textContent = (mk.formulas || []).length;
+    renderFormulaTable(mk, d);
+    renderDual(d.dual);
+    if (d.builtin) renderBuiltin(d.builtin);
+    else if (!state.builtin.data) loadBuiltin(true);
+  }
+
+  function formulaRows(mk) {
+    const all = mk.formulas || [];
+    const tab = state.formula.tab;
+    if (tab === 'watch') {
+      return all.filter((r) => r.streak && r.streak.dir === 'miss' && r.streak.len >= 2)
+        .sort((a, b) => b.streak.len - a.streak.len || a.score - b.score);
+    }
+    if (tab === 'top') return all.slice(0, 10);
+    return all;
+  }
+
+  function renderFormulaTable(mk, d) {
+    const rows = formulaRows(mk);
+    const body = $('#fpBody');
+    const cov = mk.coverage || {};
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="10" class="fp-empty">' +
+        (state.formula.tab === 'watch' ? '当前没有连续错误 ≥2 期的算法' : '暂无算法数据') + '</td></tr>';
+    } else {
+      body.innerHTML = rows.map((r, i) => {
+        const rank = state.formula.tab === 'top' ? String(i + 1).padStart(2, '0') : String(i + 1);
+        const streak = r.streak && r.streak.len
+          ? '<span class="fp-streak ' + r.streak.dir + '">' + (r.streak.dir === 'hit' ? '连中 ' : '连错 ') + r.streak.len + '</span>'
+          : '<span class="fp-wait">—</span>';
+        const pred = r.pred
+          ? '<span class="fp-pred ' + fpPickClass(r.pred) + '">' + escHtml(r.pred) + '</span>'
+          : '<span class="fp-wait">待发布</span>';
+        const n10 = Math.min(10, r.n || 0) || 10;
+        const scoreCls = r.score >= 55 ? 'hi' : r.score >= 42 ? 'mid' : 'lo';
+        const name = escHtml(r.name);
+        return '<tr class="' + (state.formula.tab === 'watch' ? 'is-warn' : '') + '">' +
+          '<td class="fp-rank">' + rank + '</td>' +
+          '<td><span class="fp-name" title="' + name + '">' + name + '</span><span class="fp-id">#' + escHtml(r.id) + '</span></td>' +
+          '<td>' + pred + '</td>' +
+          '<td>' + fpStrip((r.recent || []).slice(-10)) + '<span class="fp-strip-n">' + r.hit10 + '/' + n10 + '</span></td>' +
+          '<td title="' + r.hit20 + '/' + Math.min(20, r.n || 0) + '">' + r.rate20 + '%</td>' +
+          '<td>' + streak + '</td>' +
+          '<td>' + (r.acc || 0) + '%</td>' +
+          '<td><span class="fp-score ' + scoreCls + '">' + r.score.toFixed(1) + '</span></td>' +
+          '<td class="fp-best"><span class="b-hit">' + (r.bestHit || 0) + '</span> / <span class="b-miss">' + (r.bestMiss || 0) + '</span></td>' +
+          '<td><a class="fp-link" href="http://www.dabaisf.com:666/index.php?s=yuce&id=' + encodeURIComponent(r.id) + '" target="_blank" rel="noopener nofollow">查看</a></td>' +
+          '</tr>';
+      }).join('');
+    }
+    $('#fpUpdated').textContent = '算法更新 ' + ((d && d.updated) || '—') +
+      ' · ' + (mk.label || '') + '已核对 ' + (cov.verified || 0) + ' 个历史节点' +
+      (cov.mismatch ? ' · 不一致 ' + cov.mismatch : '') +
+      (d && d.error ? ' · 同步异常：' + d.error : '') +
+      ' · 来源：大白算法测试平台';
+    $$('#fpTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.formula.tab));
+  }
+
+  /* ---------------- 双组推荐 ---------------- */
+  function dgSetStatus(kind, text) {
+    const el = $('#dgStatus');
+    if (!el) return;
+    el.className = 'fp-status is-' + kind;
+    el.innerHTML = '<i class="dot"></i><span></span>';
+    el.lastElementChild.textContent = text;
+  }
+
+  function dgBsCls(bs) { return bs === '大' ? 'dg-bs-big' : 'dg-bs-small'; }
+  function dgOeCls(oe) { return oe === '单' ? 'dg-oe-odd' : 'dg-oe-even'; }
+
+  function dgCell(key, cls) {
+    return '<span class="dg-cell ' + dgBsCls(key[0]) + ' ' + dgOeCls(key[1]) + (cls ? ' ' + cls : '') + '">' +
+      '<b>' + escHtml(key[0]) + '</b><b>' + escHtml(key[1]) + '</b></span>';
+  }
+
+  function renderDual(du) {
+    if (!du) return;
+    const st = du.status || {};
+    const c = du.consensus || {};
+    const ready = !!(c.pick && c.ready > 0);
+    const kind = st.code === 'aligned' ? 'ok' : st.code === 'lag' ? 'lag' : st.code === 'ahead' ? 'err' : 'loading';
+    dgSetStatus(kind, st.text || '等待组合算法');
+
+    $('#dgIssue').textContent = du.targetIssue || '——';
+    const lv = $('#dgLevel');
+    lv.className = 'fp-level ' + (ready ? (c.level || 'low') : 'low');
+    lv.textContent = ready ? (c.level === 'high' ? '高共识' : c.level === 'mid' ? '一般' : '分歧') : '待发布';
+
+    if (ready) {
+      const cells = String(c.pick).split('+');
+      $('#dgPair').innerHTML = dgCell(cells[0], 'is-pick') + '<span class="dg-plus">+</span>' + dgCell(cells[1], 'is-pick');
+    } else {
+      $('#dgPair').innerHTML = '<span class="dg-cell is-wait">—</span><span class="dg-plus">+</span>' +
+        '<span class="dg-cell is-wait">—</span>';
+    }
+    const bestPair = (du.pairs || []).find((p) => p.selected);
+    $('#dgPairSub').textContent = ready
+      ? '两组覆盖 ' + (bestPair ? bestPair.cover : '') + ' · 加权支持 ' + c.pct + '% · 下期第 ' + (du.targetIssue || '—') + ' 期'
+      : '站点尚未发布第 ' + (du.targetIssue || '—') + ' 期组合预测，通常在开奖前 1–2 分钟更新';
+
+    const bsV = (du.votes && du.votes.bs) || { keys: ['大', '小'], pct: [50, 50] };
+    const oeV = (du.votes && du.votes.oe) || { keys: ['单', '双'], pct: [50, 50] };
+    $('#dgBsTxt').textContent = bsV.keys[0] + ' ' + bsV.pct[0] + '% · ' + bsV.keys[1] + ' ' + bsV.pct[1] + '%';
+    $('#dgOeTxt').textContent = oeV.keys[0] + ' ' + oeV.pct[0] + '% · ' + oeV.keys[1] + ' ' + oeV.pct[1] + '%';
+    $('#dgBsA').style.width = bsV.pct[0] + '%';
+    $('#dgBsB').style.width = bsV.pct[1] + '%';
+    $('#dgOeA').style.width = oeV.pct[0] + '%';
+    $('#dgOeB').style.width = oeV.pct[1] + '%';
+
+    $('#dgReasons').innerHTML = (du.reasons || []).map((r) => '<li>' + escHtml(r) + '</li>').join('');
+
+    $('#dgQuad').innerHTML = (du.combos || []).map((x) => (
+      '<div class="dg-qcell ' + dgBsCls(x.bs) + ' ' + dgOeCls(x.oe) + (x.selected && ready ? ' is-sel' : '') + '">' +
+      '<span class="dg-qkey">' + escHtml(x.key) + '</span>' +
+      '<b class="dg-qpct">' + (ready ? x.pct + '%' : '—') + '</b>' +
+      '<i class="dg-qn">' + (x.count || 0) + ' 个算法</i>' +
+      '</div>'
+    )).join('');
+
+    $('#dgPairs').innerHTML = (du.pairs || []).map((p, i) => (
+      '<div class="dg-pairrow' + (p.selected && ready ? ' is-sel' : '') + '">' +
+      '<span class="dg-pr-rank">' + (i + 1) + '</span>' +
+      '<span class="dg-pr-cells">' +
+      '<b class="' + dgBsCls(p.cells[0][0]) + ' ' + dgOeCls(p.cells[0][1]) + '">' + p.cells[0] + '</b>' +
+      '<b class="' + dgBsCls(p.cells[1][0]) + ' ' + dgOeCls(p.cells[1][1]) + '">' + p.cells[1] + '</b></span>' +
+      '<span class="dg-pr-cover">' + p.cover + '</span>' +
+      '<span class="dg-pr-bar"><i style="width:' + (ready ? Math.max(4, Math.min(100, p.pct)) : 50) + '%"></i></span>' +
+      '<b class="dg-pr-pct">' + (ready ? p.pct + '%' : '—') + '</b>' +
+      '</div>'
+    )).join('');
+
+    const hist = du.history || [];
+    const ds = du.summary || {};
+    $('#dgHistNote').textContent = '按任一组命中判定' +
+      (hist.length ? ' · 共 ' + hist.length + ' 条' : '') +
+      (ds.bestHit || ds.bestMiss ? ' · 最高连中 ' + (ds.bestHit || 0) + ' / 连错 ' + (ds.bestMiss || 0) : '');
+    $('#dgHistory').innerHTML = hist.length ? hist.map((h) => {
+      const tail = String(h.issue).slice(-3);
+      const cls = h.settled ? (h.hit ? 'hit' : 'miss') : 'wait';
+      const mark = h.settled ? (h.hit ? '✓' : '✗') : '待';
+      const title = h.issue + ' 期 · ' + h.pick +
+        (h.settled ? ' · 开奖 ' + (h.actual || '') + '（和 ' + h.sum + '）' : ' · 待开奖');
+      return '<span class="dg-hist-chip ' + cls + '" title="' + escHtml(title) + '">' +
+        '<i>' + tail + '</i><b>' + escHtml(h.pick || '—') + '</b><em>' + mark + '</em></span>';
+    }).join('') : '<span class="dg-hist-empty">首期记录将在站点发布后生成</span>';
+  }
+
+  /* ---------------- 内置方案 ---------------- */
+  function biSetStatus(kind, text) {
+    const el = $('#biStatus');
+    if (!el) return;
+    el.className = 'fp-status is-' + kind;
+    el.innerHTML = '<i class="dot"></i><span></span>';
+    el.lastElementChild.textContent = text;
+  }
+
+  function biCompareText(bi) {
+    const cp = bi && bi.compare;
+    if (!cp) return '上游双组暂未发布，仅展示内置共识';
+    const up = cp.upstream || '—';
+    const state = cp.state === 'same' ? '与上游一致' : cp.state === 'overlap' ? '与上游 1 组重叠' : '与上游存在分歧';
+    return '上游 ' + up + ' · ' + state;
+  }
+
+  function biStreakText(s) {
+    if (!s || !s.dir || !s.len) return '—';
+    return (s.dir === 'hit' ? '连中 ' : '连错 ') + s.len + ' 期';
+  }
+
+  function renderBuiltin(bi) {
+    if (!bi) return;
+    state.builtin.data = bi;
+    const c = bi.consensus || {};
+    const dg = c.dg || {};
+    const s = bi.summary || {};
+    const ready = !!dg.pick;
+    biSetStatus('ok', '评分已更新');
+    $('#biIssue').textContent = bi.targetIssue || '——';
+    const lv = $('#biLevel');
+    lv.className = 'fp-level ' + (ready ? (dg.level || 'low') : 'low');
+    lv.textContent = ready ? (dg.level === 'high' ? '高共识' : dg.level === 'mid' ? '一般' : '分歧') : '待计算';
+    if (ready && dg.cells) {
+      $('#biPair').innerHTML = dgCell(dg.cells[0], 'is-pick') +
+        '<span class="dg-plus">+</span>' + dgCell(dg.cells[1], 'is-pick');
+    } else {
+      $('#biPair').innerHTML = '<span class="dg-cell is-wait">—</span><span class="dg-plus">+</span>' +
+        '<span class="dg-cell is-wait">—</span>';
+    }
+    const cmp = $('#biCompare');
+    cmp.textContent = biCompareText(bi);
+    cmp.className = 'bi-compare' + (bi.compare && bi.compare.state ? ' is-' + bi.compare.state : '');
+
+    $('#biStats').innerHTML = [
+      ['双组一致度', ready ? dg.pct + '%' : '—'],
+      ['覆盖范围', dg.cover || '—'],
+      ['近 30 期', s.recentHitRate == null ? '—' : s.recentHitRate + '%'],
+      ['当前连势', biStreakText(s.streak)],
+      ['最高连中', (s.bestHit || 0) + ' 期'],
+      ['聚合方案', (dg.pool == null ? (bi.pool || []).length : dg.pool) + ' 种'],
+    ].map(([k, v]) => '<div class="bi-stat"><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
+
+    const top = bi.schemes || [];
+    $('#biTop').innerHTML = top.length ? top.map((t, i) =>
+      '<div class="bi-top-row">' +
+      '<span class="bi-rank">0' + (i + 1) + '</span>' +
+      '<div class="bi-top-main"><b>' + escHtml(t.name) + '</b>' +
+      '<span>双组命中 ' + (t.pairRate == null ? '—' : t.pairRate + '%') + ' · 评分 ' + (t.score == null ? '—' : t.score) + '</span></div>' +
+      '<span class="bi-next">' + escHtml(t.next && t.next.pair ? t.next.pair : '—') + '</span>' +
+      '</div>').join('') : '<div class="bi-empty">暂无方案数据</div>';
+
+    const hist = bi.recent || [];
+    $('#biHistNote').textContent = '开奖后复核' + (s.total ? ' · 已复核 ' + s.total + ' 期' : '');
+    $('#biHist').innerHTML = hist.length ? hist.slice(0, 10).map((h) => {
+      const cls = h.settled ? (h.hit ? 'hit' : 'miss') : 'wait';
+      const mark = h.settled ? (h.hit ? '✓' : '✗') : '待';
+      const title = h.issue + ' 期 · ' + h.pick +
+        (h.settled ? ' · 开奖 ' + (h.actual || '') + '（和 ' + h.sum + '）' : ' · 待开奖');
+      return '<span class="dg-hist-chip ' + cls + '" title="' + escHtml(title) + '">' +
+        '<i>' + String(h.issue).slice(-3) + '</i><b>' + escHtml(h.pick || '—') + '</b><em>' + mark + '</em></span>';
+    }).join('') : '<span class="dg-hist-empty">首期共识将在开奖后复核</span>';
+  }
+
+  async function loadBuiltin(silent) {
+    const b = state.builtin;
+    if (b.loading) return b.data;
+    b.loading = true;
+    if (!b.data) biSetStatus('loading', '正在计算…');
+    try {
+      const d = await api({ action: 'builtin', limit: 12 });
+      renderBuiltin(d);
+      return d;
+    } catch (e) {
+      biSetStatus('err', '计算失败');
+      if (!silent) toast('内置方案加载失败：' + e.message, 'error');
+      return null;
+    } finally {
+      b.loading = false;
+    }
+  }
+
+  /* ---------------- 预测记录弹框 ---------------- */
+  function fmtRecTime(s) {
+    if (!s) return '—';
+    return String(s).slice(5);
+  }
+
+  let predLoadTick = null;
+
+  function predLoadingHTML() {
+    const row = '<div class="pred-skel-row">' +
+      '<span class="skel"></span><span class="skel"></span><span class="skel"></span>' +
+      '<span class="skel"></span><span class="skel"></span></div>';
+    return '<div class="pred-loading">' +
+      '<div class="pred-load-head"><span class="pred-spin"></span><b>正在拉取预测记录</b>' +
+      '<em id="predElapsed">0.0s</em></div>' +
+      '<div class="pred-progress"><span></span></div>' +
+      row.repeat(5) +
+      '<div class="pred-load-stage" id="predLoadStage">连接预测账本…</div>' +
+      '</div>';
+  }
+
+  function stopPredLoading() {
+    if (predLoadTick) clearInterval(predLoadTick);
+    predLoadTick = null;
+  }
+
+  function startPredLoading() {
+    stopPredLoading();
+    const start = Date.now();
+    predLoadTick = setInterval(() => {
+      const ms = Date.now() - start;
+      const el = document.getElementById('predElapsed');
+      if (el) el.textContent = (ms / 1000).toFixed(1) + 's';
+      const stage = document.getElementById('predLoadStage');
+      if (!stage) return;
+      stage.textContent = ms < 700 ? '连接预测账本…'
+        : ms < 1800 ? '读取最近记录与复核状态…'
+          : ms < 3500 ? '汇总命中、连中与连错数据…'
+            : '服务器响应较慢，仍在拉取…';
+    }, 120);
+  }
+
+  function setPredCopyEnabled(on) {
+    const btn = $('#predCopy');
+    if (btn) btn.disabled = !on;
+  }
+
+  async function loadPredictions(silent) {
+    const p = state.pred;
+    if (p.loading) return;
+    p.loading = true;
+    const modal = document.getElementById('predModal');
+    if (modal) modal.classList.add('is-loading');
+    setPredCopyEnabled(false);
+    if (!silent) {
+      $('#predList').innerHTML = predLoadingHTML();
+      startPredLoading();
+    }
+    try {
+      p.data = await api({ action: 'predictions' });
+      stopPredLoading();
+      renderPredictions();
+    } catch (e) {
+      stopPredLoading();
+      if (!silent) $('#predList').innerHTML = '<div class="pred-empty">加载失败：' + escHtml(e.message) + '</div>';
+    } finally {
+      if (modal) modal.classList.remove('is-loading');
+      p.loading = false;
+      setPredCopyEnabled(!!p.data);
+    }
+  }
+
+  /** 把最近 N 期合并成可复制的纯文本（期号 / 单双 / 大小 / 双组 / 双组结果） */
+  function predCopyText(limit) {
+    const n = Math.max(1, Math.min(30, Number(limit) || 10));
+    if (state.pred.market === 'bi') {
+      const bi = state.builtin.data;
+      if (!bi || !(bi.recent || []).length) return '';
+      return (bi.recent || []).slice(0, n).map((h) => {
+        const res = h.settled
+          ? '和值' + h.sum + ' ' + (h.actual || '') + '  ' + (h.hit ? '中' : '错')
+          : '等待开奖';
+        return h.issue + '期   内置 ' + (h.pick || '—') + '   ' + res;
+      }).join('\n');
+    }
+    const d = state.pred.data;
+    if (!d || !d.markets) return '';
+    const map = new Map();
+    for (const key of ['oe', 'bs', 'dg']) {
+      const recs = (d.markets[key] && d.markets[key].records) || [];
+      for (const r of recs) {
+        if (!r || r.issue == null) continue;
+        const issue = String(r.issue);
+        let g = map.get(issue);
+        if (!g) { g = { issue, recs: {} }; map.set(issue, g); }
+        g.recs[key] = r;
+      }
+    }
+    const rows = Array.from(map.values())
+      .sort((a, b) => Number(b.issue) - Number(a.issue))
+      .slice(0, n);
+    if (!rows.length) return '';
+    return rows.map((g) => {
+      const oe = g.recs.oe || {};
+      const bs = g.recs.bs || {};
+      const dg = g.recs.dg || {};
+      const pick = (r) => (r && r.pick ? String(r.pick) : '—');
+      const main = dg.pick ? dg : (oe.pick ? oe : bs);
+      let res = '—';
+      if (main && main.pick) {
+        res = !main.settled ? '等待开奖' : (main.hit ? '中' : '错');
+      }
+      const base = g.issue + '期   ' + pick(oe) + '   ' + pick(bs) + '   ' + pick(dg);
+      if (!main || !main.pick || !main.settled) return base + '   ' + res;
+      let nums = null;
+      for (const r of [main, dg, oe, bs]) {
+        if (r && Array.isArray(r.nums) && r.nums.length === 3) { nums = r.nums; break; }
+      }
+      const sum = main.sum == null ? null : Number(main.sum);
+      const combo = main.combo || (sum == null ? '' : (sum >= 14 ? '大' : '小') + (sum % 2 ? '单' : '双'));
+      const draw = nums && sum != null
+        ? nums.join(' + ') + ' =' + sum + (combo ? ' ' + combo : '')
+        : sum != null ? '和值' + sum + (combo ? ' ' + combo : '') : '—';
+      return base + '   ' + draw + '  ' + res;
+    }).join('\n');
+  }
+
+  function legacyCopyText(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '-9999px';
+    ta.style.fontSize = '16px';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try { ta.setSelectionRange(0, ta.value.length); } catch (e) { /* ignore */ }
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) { /* 回退到 execCommand */ }
+    }
+    return legacyCopyText(text);
+  }
+
+  async function copyRecentPredictions() {
+    if (state.pred.loading || state.builtin.loading) { toast('记录正在拉取，请稍候'); return; }
+    if (state.pred.market === 'bi') {
+      if (!state.builtin.data) await loadBuiltin(true);
+    } else if (!state.pred.data) {
+      await loadPredictions(true);
+    }
+    const text = predCopyText(10);
+    if (!text) { toast('暂无可复制的预测记录'); return; }
+    const ok = await copyText(text);
+    toast(ok ? '已复制最近 10 期' + (state.pred.market === 'bi' ? '内置共识' : ' · 结果按双组判定') : '复制失败，请长按记录手动选择');
+  }
+
+  function renderBuiltinModal() {
+    const modal = document.getElementById('predModal');
+    if (modal) { modal.classList.toggle('is-bi', true); modal.classList.toggle('is-dual', false); }
+    $$('#predTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === 'bi'));
+    setPredCopyEnabled(false);
+    const bi = state.builtin.data;
+    if (!bi) {
+      $('#predStats').innerHTML = '';
+      $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
+      $('#predList').innerHTML = '<div class="pred-empty">正在计算内置方案…</div>';
+      if (!state.builtin.loading) loadBuiltin(true).then(() => { if (state.pred.market === 'bi') renderBuiltinModal(); });
+      return;
+    }
+    const s = bi.summary || {};
+    const dg = (bi.consensus || {}).dg || {};
+    setPredCopyEnabled((bi.recent || []).length > 0);
+    $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
+    $('#predNote').textContent = '内置 20 种方案只读取本地开奖记录，按逐期走查评分排序后加权聚合推荐双组；与上游算法相互独立，可用于交叉验证，不做事后补录。';
+    const stats = [
+      ['共识双组', dg.pick || '—'],
+      ['一致度', dg.pct == null ? '--' : dg.pct + '%'],
+      ['覆盖', dg.cover || '—'],
+      ['近 30 期', s.recentHitRate == null ? '--' : s.recentHitRate + '%'],
+      ['当前连势', biStreakText(s.streak)],
+      ['最高连中', (s.bestHit || 0) + ' 期'],
+      ['最高连错', (s.bestMiss || 0) + ' 期'],
+      ['已复核', (s.total || 0) + ' 期'],
+    ];
+    $('#predStats').innerHTML = stats.map(([k, v]) =>
+      '<div class="ps"><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
+
+    const all = bi.all || [];
+    if (!all.length) {
+      $('#predList').innerHTML = '<div class="pred-empty">暂无内置方案数据</div>';
+      return;
+    }
+    $('#predList').innerHTML = all.map((r, i) => {
+      const dim = r.focus === 'oe' ? '单双' : r.focus === 'bs' ? '大小' : '自动';
+      const st = r.streak && r.streak.len
+        ? '<span class="bi-chip ' + (r.streak.dir === 'hit' ? 'hit' : 'miss') + '">' +
+          (r.streak.dir === 'hit' ? '连中 ' : '连错 ') + r.streak.len + '</span>'
+        : '<span class="bi-chip">—</span>';
+      return '<div class="pred-row bi-row">' +
+        '<span class="bi-name"><b>' + escHtml(r.name) + '</b><i>0' + (i + 1) + '</i></span>' +
+        '<span class="bi-dim">' + escHtml(dim) + '</span>' +
+        '<span class="bi-rate">' + (r.pairRate == null ? '—' : r.pairRate + '%') + '</span>' +
+        '<span class="bi-h10">' + (r.hit10 == null ? '—' : r.hit10 + '/10') + '</span>' +
+        '<span>' + st + '</span>' +
+        '<span class="bi-pair">' + escHtml(r.next && r.next.pair ? r.next.pair : '—') + '</span>' +
+        '</div>';
+    }).join('');
+  }
+
+  function renderPredictions() {
+    if (state.pred.market === 'bi') { renderBuiltinModal(); return; }
+    const p = state.pred;
+    const d = p.data;
+    const isDual = p.market === 'dg';
+    const modal = document.getElementById('predModal');
+    if (modal) { modal.classList.toggle('is-dual', isDual); modal.classList.toggle('is-bi', false); }
+    if (!d) {
+      setPredCopyEnabled(false);
+      $$('#predTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === p.market));
+      $('#predStats').innerHTML = '';
+      $('#predListHead').innerHTML = '<span>期号</span><span>记录时间</span><span>' +
+        (isDual ? '推荐双组' : '共识') + '</span><span>实际</span><span>结果</span>';
+      $('#predList').innerHTML = '<div class="pred-empty">正在加载' +
+        (isDual ? '双组' : p.market === 'bs' ? '大小' : '单双') + '预测记录…</div>';
+      return;
+    }
+    const hasAny = ['oe', 'bs', 'dg'].some((k) => (((d.markets || {})[k] || {}).records || []).length > 0);
+    setPredCopyEnabled(hasAny);
+    const meta = isDual ? { label: '双组', pickHead: '推荐双组' }
+      : p.market === 'bs' ? { label: '大小', pickHead: '共识' } : { label: '单双', pickHead: '共识' };
+    $$('#predTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === p.market));
+    const mk = (d.markets && d.markets[p.market]) || {};
+    const s = mk.summary || {};
+    const recs = mk.records || [];
+
+    $('#predListHead').innerHTML = '<span>期号</span><span>记录时间</span><span>' + meta.pickHead +
+      '</span><span>实际</span><span>结果</span>';
+    $('#predNote').textContent = isDual
+      ? '双组 = 四象中选两组，开奖落在任一组即命中；账本只记录本站赛前的最终双组推荐，不记录三方算法，也不做事后补录。'
+      : '开奖前记录本站当期预测（最后一次赛前快照），开奖后用本地数据复核；只记录本站预测，不做事后补录。';
+
+    const stats = [
+      ['已记录', s.total || 0],
+      ['已结算', s.settled || 0],
+      [isDual ? '覆盖命中' : '命中率', s.hitRate == null ? '--' : s.hitRate + '%'],
+      [isDual ? '近30组' : '近30期', s.recentHitRate == null ? '--' : s.recentHitRate + '%'],
+      ['当前连续', s.streak && s.streak.len ? (s.streak.dir === 'hit' ? '连中 ' : '连错 ') + s.streak.len : '—'],
+      ['最高连中', s.bestHit || 0],
+      ['最高连错', s.bestMiss || 0],
+      ['待开奖', s.pending || 0],
+    ];
+    $('#predStats').innerHTML = stats.map(([k, v]) =>
+      '<div class="ps"><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
+
+    if (!recs.length) {
+      $('#predList').innerHTML = '<div class="pred-empty">' + meta.label +
+        '尚无预测记录 · 站点发布下期预测后自动记录（通常在开奖前 1–2 分钟）</div>';
+      return;
+    }
+
+    $('#predList').innerHTML = recs.map((r) => {
+      let pick;
+      if (isDual && r.pick) {
+        const cells = String(r.pick).split('+');
+        pick = '<span class="pr-pick duo">' + cells.map((x) =>
+          '<b class="' + dgBsCls(x[0]) + ' ' + dgOeCls(x[1]) + '">' + escHtml(x) + '</b>').join('<i>+</i>') + '</span>' +
+          (r.pct != null ? '<i class="pr-pct">' + r.pct + '%</i>' : '');
+      } else {
+        pick = r.pick
+          ? '<span class="pr-pick ' + fpPickClass(r.pick) + '">' + escHtml(r.pick) + '</span>' +
+            (r.pct != null ? '<i class="pr-pct">' + r.pct + '%</i>' : '')
+          : '<span class="pr-pick">—</span>';
+      }
+      const actual = r.settled
+        ? '<span class="pr-actual">' + (isDual
+          ? '<b class="pr-combo">' + escHtml(r.actual || '—') + '</b> · '
+          : '') + '和 ' + r.sum + (isDual ? '' : ' · ' + escHtml(r.actual || '—')) + '</span>'
+        : '<span class="pr-actual dim">待开奖</span>';
+      const res = r.settled
+        ? (r.hit ? '<span class="pr-res hit">中</span>' : '<span class="pr-res miss">错</span>')
+        : '<span class="pr-res wait">待定</span>';
+      return '<div class="pred-row' + (isDual ? ' is-dual' : '') + '">' +
+        '<span class="pr-issue">' + escHtml(r.issue) + '</span>' +
+        '<span class="pr-time">' + escHtml(fmtRecTime(r.at)) + '</span>' +
+        '<span class="pr-pick-cell">' + pick + '</span>' +
+        actual + res +
+        '</div>';
+    }).join('');
+  }
+
+  let predTimer = null;
+
+  function openPredModal(market) {
+    const m = document.getElementById('predModal');
+    if (!m) return;
+    const mk = market || state.formula.market;
+    state.pred.market = mk === 'bs' || mk === 'dg' || mk === 'bi' ? mk : 'oe';
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-modal-open');
+    requestAnimationFrame(() => m.classList.add('show'));
+    setTimeout(() => m.classList.add('show'), 40);
+    if (state.pred.market === 'bi') {
+      renderBuiltinModal();
+      loadBuiltin();
+    } else {
+      loadPredictions();
+    }
+    if (predTimer) clearInterval(predTimer);
+    predTimer = setInterval(() => {
+      if (m.hidden) return;
+      if (state.pred.market === 'bi') loadBuiltin(true);
+      else loadPredictions(true);
+    }, 15000);
+  }
+
+  function closePredModal() {
+    const m = document.getElementById('predModal');
+    if (!m) return;
+    m.classList.remove('show');
+    m.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('is-modal-open');
+    if (predTimer) { clearInterval(predTimer); predTimer = null; }
+    stopPredLoading();
+    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
+  }
+
+  /* ---------------- 对错趋势比对 ---------------- */
+  async function loadTrends(silent) {
+    const t = state.trend;
+    if (t.loading) return;
+    t.loading = true;
+    if (!silent) {
+      $('#trendTable').innerHTML = '<tbody><tr><td class="t-empty">正在读取趋势…</td></tr></tbody>';
+      $('#trendCompare').innerHTML = '';
+    }
+    try {
+      t.data = await api({ action: 'trends', market: t.market, limit: t.range });
+      const algos = (t.data.rows || []).filter((r) => !r.synthetic).slice(0, 2).map((r) => r.id);
+      const ids = new Set((t.data.rows || []).map((r) => r.id));
+      t.sel = t.sel.filter((id) => ids.has(id));
+      if (!t.sel.length) t.sel = algos.slice(0, 2);
+      renderTrends(silent);
+    } catch (e) {
+      $('#trendTable').innerHTML = '<tbody><tr><td class="t-empty">加载失败：' + escHtml(e.message) + '</td></tr></tbody>';
+      $('#trendCompare').innerHTML = '<div class="tc-empty">趋势加载失败，请稍后刷新。</div>';
+    } finally {
+      t.loading = false;
+    }
+  }
+
+  function renderTrends(keepScroll) {
+    const t = state.trend;
+    const d = t.data;
+    if (!d) return;
+    $$('#trendTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === t.market));
+    $$('#trendRange button').forEach((b) => b.classList.toggle('active', +b.dataset.range === t.range));
+    const issues = d.issues || [];
+    const rows = d.rows || [];
+    $('#trendTitle').textContent = (d.label || '') + ' · 对错趋势比对';
+
+    const sc = $('#trendScroll');
+    const prevLeft = sc ? sc.scrollLeft : 0;
+    const prevTop = sc ? sc.scrollTop : 0;
+
+    if (!issues.length) {
+      $('#trendTable').innerHTML = '<tbody><tr><td class="t-empty">暂无足够的已开奖预测节点（等待算法刷新）</td></tr></tbody>';
+      $('#trendHint').textContent = '共 0 期';
+      $('#trendCompare').innerHTML = '<div class="tc-empty">暂无可对比数据。</div>';
+      return;
+    }
+
+    const head = '<thead><tr><th class="tt-name">算法 / 连势</th>' + issues.map((x, i) => {
+      const tail = String(x.issue).slice(-3);
+      const tip = x.issue + ' 期 · 和值 ' + x.sum + ' → ' + x.actual;
+      return '<th class="tt-issue' + (i === issues.length - 1 ? ' latest' : '') +
+        '" title="' + escHtml(tip) + '"><b>' + tail + '</b><i>' + escHtml(x.actual) + '</i></th>';
+    }).join('') + '</tr></thead>';
+
+    const body = rows.map((r) => {
+      const selCls = t.sel.includes(r.id) ? ' sel' : '';
+      const rank = r.synthetic
+        ? '<span class="tr-rank led">本站</span>'
+        : '<span class="tr-rank">' + pad2(r.rank) + '</span>';
+      const st = r.streak && r.streak.len
+        ? '<span class="tr-streak ' + (r.streak.dir === 'hit' ? 'hit' : 'miss') + '">连' +
+          (r.streak.dir === 'hit' ? '中' : '错') + ' ' + r.streak.len + '</span>'
+        : '';
+      const cells = issues.map((x, i) => {
+        const h = r.hits[i];
+        const cls = h === 1 ? 'h' : h === 0 ? 'm' : 'n';
+        const pr = r.preds[i] || '—';
+        const res = h === 1 ? '命中' : h === 0 ? '未中' : '无数据';
+        const tip = x.issue + ' 期 · 预测 ' + pr + ' · 开奖和 ' + x.sum + '（' + x.actual + '）· ' + res;
+        return '<td><span class="tc ' + cls + '" title="' + escHtml(tip) + '"></span></td>';
+      }).join('');
+      return '<tr class="trend-row' + (r.synthetic ? ' ledger' : '') + selCls + '" data-id="' + escHtml(r.id) + '">' +
+        '<td class="tt-name" title="点击选择对比">' + rank +
+        '<span class="tr-name">' + escHtml(r.name) + '</span>' + st + '</td>' + cells + '</tr>';
+    }).join('');
+
+    $('#trendTable').innerHTML = head + '<tbody>' + body + '</tbody>';
+    renderTrendCompare();
+    updateTrendHint();
+    if (sc) {
+      if (keepScroll) {
+        sc.scrollLeft = prevLeft;
+        sc.scrollTop = prevTop;
+      } else {
+        sc.scrollLeft = sc.scrollWidth;
+      }
+    }
+  }
+
+  function renderTrendCompare() {
+    const t = state.trend;
+    const d = t.data;
+    if (!d) return;
+    const rows = d.rows || [];
+    const issues = d.issues || [];
+    const [a, b] = t.sel.map((id) => rows.find((r) => r.id === id));
+    const box = $('#trendCompare');
+    if (!a || !b) {
+      box.innerHTML = '<div class="tc-empty">选择两个算法（点击左侧算法名）即可对比它们的对错轨迹。</div>';
+      return;
+    }
+    let sameHit = 0, sameMiss = 0, aHitB = 0, aMissB = 0, common = 0;
+    const diffs = [];
+    issues.forEach((x, i) => {
+      const ha = a.hits[i];
+      const hb = b.hits[i];
+      if (ha == null || hb == null) return;
+      common++;
+      if (ha === 1 && hb === 1) sameHit++;
+      else if (ha === 0 && hb === 0) sameMiss++;
+      else if (ha === 1 && hb === 0) { aHitB++; diffs.push({ x, aHit: true }); }
+      else { aMissB++; diffs.push({ x, aHit: false }); }
+    });
+    const chips = diffs.slice(-10).reverse().map((o) => {
+      const tail = String(o.x.issue).slice(-3);
+      const who = o.aHit ? a.name : b.name;
+      const tip = o.x.issue + ' 期 · ' + a.name + (o.aHit ? ' 命中' : ' 未中') + ' / ' +
+        b.name + (o.aHit ? ' 未中' : ' 命中') + ' · 和 ' + o.x.sum + '（' + o.x.actual + '）';
+      return '<span class="tc-chip" title="' + escHtml(tip) + '">' + tail + ' ' + escHtml(who) + '✓</span>';
+    }).join('');
+    box.innerHTML =
+      '<div class="tc-head"><b>' + escHtml(a.name) + '</b><span class="tc-vs">vs</span><b>' + escHtml(b.name) +
+      '</b><span class="tc-common">共同样本 ' + common + ' 期</span></div>' +
+      '<div class="tc-grid">' +
+      '<div class="tc-cell hit"><i>两算法同对</i><b>' + sameHit + '</b></div>' +
+      '<div class="tc-cell miss"><i>两算法同错</i><b>' + sameMiss + '</b></div>' +
+      '<div class="tc-cell"><i>' + escHtml(a.name) + ' 对 · ' + escHtml(b.name) + ' 错</i><b>' + aHitB + '</b></div>' +
+      '<div class="tc-cell"><i>' + escHtml(a.name) + ' 错 · ' + escHtml(b.name) + ' 对</i><b>' + aMissB + '</b></div>' +
+      '</div>' +
+      (diffs.length
+        ? '<div class="tc-diff"><span>最近分歧：</span>' + chips + '</div>'
+        : '<div class="tc-diff">两算法在共同样本内对错完全一致。</div>');
+  }
+
+  function updateTrendHint() {
+    const t = state.trend;
+    const rows = (t.data && t.data.rows) || [];
+    const names = t.sel.map((sid) => (rows.find((r) => r.id === sid) || {}).name).filter(Boolean);
+    $('#trendHint').textContent = names.length === 2
+      ? '对比：' + names[0] + ' vs ' + names[1]
+      : '共 ' + ((t.data && t.data.issues) || []).length + ' 期 · 点击算法名选择对比（最多 2 个）';
+  }
+
+  function selectTrendRow(id) {
+    const t = state.trend;
+    const i = t.sel.indexOf(id);
+    if (i >= 0) t.sel.splice(i, 1);
+    else {
+      t.sel.push(id);
+      if (t.sel.length > 2) t.sel.shift();
+    }
+    $$('#trendTable tr[data-id]').forEach((tr) => {
+      tr.classList.toggle('sel', t.sel.includes(tr.dataset.id));
+    });
+    renderTrendCompare();
+    updateTrendHint();
+  }
+
+  function openTrendModal() {
+    const m = $('#trendModal');
+    if (!m) return;
+    state.trend.market = state.formula.market;
+    state.trend.sel = [];
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-modal-open');
+    requestAnimationFrame(() => m.classList.add('show'));
+    setTimeout(() => m.classList.add('show'), 40);
+    loadTrends();
+    if (state.trend.timer) clearInterval(state.trend.timer);
+    state.trend.timer = setInterval(() => { if (!m.hidden) loadTrends(true); }, 30000);
+  }
+
+  function closeTrendModal() {
+    const m = $('#trendModal');
+    if (!m) return;
+    m.classList.remove('show');
+    m.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('is-modal-open');
+    if (state.trend.timer) { clearInterval(state.trend.timer); state.trend.timer = null; }
+    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
+  }
+
+  /* ---------------- 账号入口 ---------------- */
+  async function loadUser() {
+    try {
+      const d = await fetch('/api/auth/me', { cache: 'no-store' }).then((r) => r.json());
+      if (!d || !d.user) {
+        location.href = '/login.html?next=' + encodeURIComponent(location.pathname + location.search);
+        return;
+      }
+      state.user = d.user;
+      const name = d.user.username || '账号';
+      if ($('#userAva')) $('#userAva').textContent = name.slice(0, 1).toUpperCase();
+      if ($('#userName')) $('#userName').textContent = name;
+      if ($('#userPopName')) $('#userPopName').textContent = name;
+      if ($('#userPopRole')) $('#userPopRole').textContent = (d.user.role === 'admin' ? '管理员' : '普通用户') + ' · ID ' + d.user.id;
+      if ($('#userAdmin')) $('#userAdmin').hidden = d.user.role !== 'admin';
+    } catch (e) { /* 页面守卫已处理，静默 */ }
+  }
+
+  function toggleUserPop(force) {
+    const pop = $('#userPop'), btn = $('#userBtn'), menu = $('#userMenu');
+    if (!pop) return;
+    const show = force != null ? !!force : pop.hidden;
+    pop.hidden = !show;
+    if (btn) btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+    if (menu) menu.classList.toggle('open', show);
+  }
+
+  /* ---------------- 轮询 / 新期检测 ---------------- */
+  async function pollLive() {
+    if (state.busy) return;
+    state.busy = true;
+    try {
+      const live = await api({ action: 'live' });
+      if (live.serverTs) state.offset = live.serverTs - Date.now();
+      if (live.market) applyMarket(live.market);
+      if (live.nextTime) state.target = parseSiteTime(live.nextTime);
+      state.interval = calcInterval({ next: live.nextTime, time: live.issueTime });
+      if (live.todayCount !== undefined && $('#todayCount')) $('#todayCount').textContent = live.todayCount + ' 期';
+      if (live.total !== undefined) $('#totalCount').textContent = fmtInt(live.total);
+
+      const newIssue = live.latestIssue && state.lastIssue && String(live.latestIssue) !== String(state.lastIssue);
+      if (newIssue) {
+        state.lastIssue = String(live.latestIssue);
+        toast('新一期开奖：第 ' + live.latestIssue + ' 期');
+        await loadOverview(true);
+        await loadHistory(1, { flash: true });
+        loadFormulas(false);
+        setTimeout(() => loadFormulas(false), 9000);
+      } else if (live.latestIssue) {
+        state.lastIssue = String(live.latestIssue);
+      }
+      tickCountdown();
+      if (live.latestIssue && $('#cdIssue')) {
+        $('#cdIssue').textContent = '#' + live.latestIssue;
+      }
+      if (live.issueTime && $('#cdTime')) $('#cdTime').textContent = clipTime(live.issueTime, false);
+      if (live.nextissue && !(state.market && state.market.closed)) $('#nextIssue').textContent = '第 ' + live.nextissue + ' 期';
+    } catch (e) {
+      // 静默失败：网络抖动时不打扰，下个周期重试
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  function schedulePoll() {
+    clearInterval(state.pollTimer);
+    clearInterval(state.formula.timer);
+    if (state.auto) {
+      state.pollTimer = setInterval(() => {
+        if (document.hidden) return;
+        pollLive();
+      }, 5000);
+      state.formula.timer = setInterval(() => {
+        if (document.hidden) return;
+        loadFormulas(false);
+      }, 30000);
+    }
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  function bind() {
+    // 每秒倒计时
+    state.tickTimer = setInterval(() => {
+      state.offset += 0; // 本地时钟漂移忽略
+      tickCountdown();
+      const t = new Date(serverNow());
+      $('#clock').textContent = pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + ':' + pad2(t.getSeconds());
+    }, 1000);
+
+    $('#autoToggle').addEventListener('change', function () {
+      state.auto = this.checked;
+      schedulePoll();
+      toast(state.auto ? '已开启自动刷新（5 秒）' : '已暂停自动刷新');
+      if (state.auto) pollLive();
+    });
+
+    // 账号菜单
+    const userBtn = $('#userBtn');
+    if (userBtn) {
+      userBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleUserPop();
+      });
+    }
+    const userLogout = $('#userLogout');
+    if (userLogout) {
+      userLogout.addEventListener('click', async function () {
+        try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+        location.href = '/login.html';
+      });
+    }
+    document.addEventListener('click', function (e) {
+      const menu = $('#userMenu');
+      if (menu && !menu.contains(e.target)) toggleUserPop(false);
+    });
+
+    $('#btnRefresh').addEventListener('click', async function () {
+      const btn = this;
+      btn.classList.add('busy');
+      progress(true);
+      try {
+        const r = await api({ action: 'sync' });
+        await loadOverview(true);
+        await loadHistory(1);
+        await loadFormulas(true);
+        // 重新校准倒计时目标
+        const info = state.overview.meta.latestInfo || {};
+        state.target = parseSiteTime(info.next);
+        toast('同步完成：新增 ' + r.added + ' 条，共 ' + fmtInt(r.total) + ' 条');
+      } catch (e) {
+        toast('同步失败：' + e.message, 'error');
+      } finally {
+        btn.classList.remove('busy');
+        progress(false);
+      }
+    });
+
+    // 筛选
+    let debTimer = null;
+    const syncExportLink = () => {
+      const h = state.hist;
+      const a = $('.table-tools a[download]');
+      if (a) a.href = API + '/export?q=' + encodeURIComponent(h.q) + '&size=' + h.size + '&parity=' + h.parity;
+    };
+    $('#filterIssue').addEventListener('input', function () {
+      const v = this.value.trim();
+      clearTimeout(debTimer);
+      debTimer = setTimeout(() => {
+        state.hist.q = v;
+        syncExportLink();
+        loadHistory(1);
+      }, 320);
+    });
+    $('#filterSize').addEventListener('change', function () {
+      state.hist.size = this.value;
+      syncExportLink();
+      loadHistory(1);
+    });
+    $('#filterParity').addEventListener('change', function () {
+      state.hist.parity = this.value;
+      syncExportLink();
+      loadHistory(1);
+    });
+
+    // 分页
+    $('#pager').addEventListener('click', function (e) {
+      const el = e.target.closest('.pg');
+      if (!el || el.classList.contains('disabled') || el.classList.contains('gap')) return;
+      const p = parseInt(el.dataset.page, 10);
+      if (p && p !== state.hist.page) loadHistory(p, { scroll: true });
+    });
+
+    // 窗口缩放 / 标签页切换
+    let rz = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(rz);
+      rz = setTimeout(() => {
+        Object.keys(state.charts).forEach(k => state.charts[k].resize());
+      }, 160);
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && state.auto) {
+        pollLive();
+        loadFormulas(false);
+      }
+    });
+
+    // 预测记录弹框
+    const logBtn = $('#fpLogBtn');
+    if (logBtn) logBtn.addEventListener('click', () => openPredModal());
+    const dgLogBtn = $('#dgLogBtn');
+    if (dgLogBtn) dgLogBtn.addEventListener('click', () => openPredModal('dg'));
+    const biOpenBtn = $('#biOpenBtn');
+    if (biOpenBtn) biOpenBtn.addEventListener('click', () => openPredModal('bi'));
+    $('#predClose').addEventListener('click', closePredModal);
+    $('#predRefresh').addEventListener('click', () => {
+      if (state.pred.market === 'bi') loadBuiltin();
+      else loadPredictions();
+    });
+    $('#predCopy').addEventListener('click', copyRecentPredictions);
+    $('#predModal').addEventListener('click', function (e) {
+      if (e.target === e.currentTarget) closePredModal();
+    });
+    $('#predTabs').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-mkt]');
+      if (!btn) return;
+      state.pred.market = btn.dataset.mkt;
+      if (state.pred.market === 'bi') { renderPredictions(); return; }
+      if (!state.pred.data) loadPredictions();
+      else renderPredictions();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      toggleUserPop(false);
+      if (!$('#predModal').hidden) closePredModal();
+      if (!$('#trendModal').hidden) closeTrendModal();
+    });
+
+    // 对错趋势比对弹框
+    const trendBtn = $('#fpTrendBtn');
+    if (trendBtn) trendBtn.addEventListener('click', openTrendModal);
+    $('#trendClose').addEventListener('click', closeTrendModal);
+    $('#trendRefresh').addEventListener('click', () => loadTrends());
+    $('#trendModal').addEventListener('click', function (e) {
+      if (e.target === e.currentTarget) closeTrendModal();
+    });
+    $('#trendTabs').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-mkt]');
+      if (!btn || state.trend.market === btn.dataset.mkt) return;
+      state.trend.market = btn.dataset.mkt;
+      state.trend.sel = [];
+      loadTrends();
+    });
+    $('#trendRange').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-range]');
+      if (!btn) return;
+      const range = Number(btn.dataset.range) || 30;
+      if (state.trend.range === range) return;
+      state.trend.range = range;
+      loadTrends();
+    });
+    $('#trendTable').addEventListener('click', function (e) {
+      const nameCell = e.target.closest('td.tt-name');
+      if (!nameCell) return;
+      const tr = nameCell.closest('tr[data-id]');
+      if (tr) selectTrendRow(tr.dataset.id);
+    });
+
+    // 算法方案：手动刷新 / 切换榜单
+    $('#fpSync').addEventListener('click', async function () {
+      const btn = this;
+      if (state.formula.loading) return;
+      btn.classList.add('busy');
+      const old = btn.textContent;
+      btn.textContent = '同步中…';
+      try { await loadFormulas(true); } finally {
+        btn.textContent = old;
+        btn.classList.remove('busy');
+      }
+    });
+
+    $('#fpTabs').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-tab]');
+      if (!btn || !state.formula.data) return;
+      state.formula.tab = btn.dataset.tab;
+      const d = state.formula.data;
+      const mk = d.markets && d.markets[state.formula.market];
+      if (mk) renderFormulaTable(mk, d);
+    });
+
+    // 玩法切换（单双 / 大小）：顶部与明细面板联动
+    function bindMarketSwitch(id) {
+      const box = document.getElementById(id);
+      if (!box) return;
+      box.addEventListener('click', function (e) {
+        const btn = e.target.closest('button[data-market]');
+        if (!btn || btn.dataset.market === state.formula.market) return;
+        state.formula.market = btn.dataset.market;
+        if (state.formula.data) renderFormula(state.formula.data);
+      });
+    }
+    bindMarketSwitch('fpMarket');
+    bindMarketSwitch('fpMarket2');
+  }
+
+  /* ---------------- 启动 ---------------- */
+  async function boot() {
+    bind();
+    const mk = new URLSearchParams(location.search).get('market');
+    if (mk === 'bs' || mk === 'oe') state.formula.market = mk;
+    try {
+      await loadUser();
+      await loadOverview();
+      await loadHistory(1);
+      loadFormulas(false);
+      pollLive();
+      schedulePoll();
+    } catch (e) {
+      $('#tableBody').innerHTML = '<tr><td colspan="9" class="empty-row">数据加载失败：请确认 Node 服务已启动（npm start），并通过 http://localhost:3000 访问</td></tr>';
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

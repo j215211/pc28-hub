@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>后台管理 | 52·开奖数据中枢</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/auth.css?v=2">
+<link rel="stylesheet" href="assets/admin.css?v=4">
+</head>
+<body class="admin-body">
+
+<div class="plat-bg" aria-hidden="true">
+  <div class="grid"></div>
+  <div class="glow-a"></div>
+  <div class="glow-b"></div>
+  <div class="scan"></div>
+</div>
+
+<div class="admin-shell">
+  <!-- 侧栏 -->
+  <aside class="admin-side" id="adminSide">
+    <div class="pbrand as-brand">
+      <div class="pbrand-mark">
+        <svg viewBox="0 0 48 48" width="26" height="26" aria-hidden="true">
+          <path d="M24 4 42 14v20L24 44 6 34V14z" fill="none" stroke="url(#lga)" stroke-width="2.4"/>
+          <path d="M24 14 33 19v10l-9 5-9-5V19z" fill="none" stroke="#2ee6d6" stroke-opacity=".5" stroke-width="1.4"/>
+          <circle cx="24" cy="24" r="3.4" fill="#2ee6d6"/>
+          <defs><linearGradient id="lga" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#2ee6d6"/>
+          </linearGradient></defs>
+        </svg>
+      </div>
+      <div class="pbrand-text">
+        <h1>52<span class="accent">·</span>中枢后台</h1>
+        <p>ADMIN CONSOLE</p>
+      </div>
+    </div>
+
+    <nav class="as-nav" id="adminNav">
+      <div class="nav-label">运营</div>
+      <button type="button" data-tab="overview" class="active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        概览
+      </button>
+      <button type="button" data-tab="users">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3.2 2.5-5.2 5.5-5.2s5.5 2 5.5 5.2"/><path d="M16 5.2a3 3 0 0 1 0 5.6M17.5 14.6c2 .6 3.3 2.4 3.3 5.4"/></svg>
+        用户管理 <span class="n-badge" id="navUserCount">0</span>
+      </button>
+      <button type="button" data-tab="codes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8V6.5A1.5 1.5 0 0 1 5.5 5H8M16 5h2.5A1.5 1.5 0 0 1 20 6.5V8M20 16v1.5a1.5 1.5 0 0 1-1.5 1.5H16M8 19H5.5A1.5 1.5 0 0 1 4 17.5V16"/><path d="M8 12h8"/></svg>
+        授权码
+      </button>
+      <button type="button" data-tab="logs">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>
+        预测日志
+      </button>
+      <button type="button" data-tab="builtin">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/><path d="M10 10h4v4h-4z"/></svg>
+        内置方案
+      </button>
+
+      <div class="nav-label">平台</div>
+      <button type="button" data-tab="mail">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+        邮件提醒
+      </button>
+      <button type="button" data-tab="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.82 1 1.46 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg>
+        平台设置
+      </button>
+      <button type="button" data-tab="sync">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+        数据同步
+      </button>
+      <button type="button" data-tab="db">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6M4.5 11.5v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6"/></svg>
+        数据库
+      </button>
+      <button type="button" data-tab="server">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+        服务器信息
+      </button>
+    </nav>
+
+    <div class="as-foot">
+      <div class="as-market" id="sideMarket"><span class="dot"></span><span id="sideMarketText">读取状态…</span></div>
+      <a class="as-link" href="/">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5M5 9.5V20h14V9.5"/></svg>
+        返回数据大屏
+      </a>
+      <button type="button" class="as-logout" id="logoutBtn">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3M10 8l-4 4 4 4M6 12h10"/></svg>
+        退出登录
+      </button>
+    </div>
+  </aside>
+  <div class="side-mask" id="sideMask"></div>
+
+  <!-- 主区 -->
+  <div class="admin-main">
+    <header class="admin-top">
+      <button type="button" class="side-toggle" id="sideToggle" aria-label="打开菜单">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="at-title">
+        <span id="tabTag">DASHBOARD</span>
+        <h2 id="tabTitle">概览</h2>
+      </div>
+      <div class="at-right">
+        <span class="badge" id="topMarket"><span class="dot"></span><span id="topMarketText">…</span></span>
+        <button type="button" class="abtn abtn-line abtn-sm" id="topRefresh">刷新</button>
+        <div class="user-chip">
+          <span class="avatar" id="userAvatar">A</span>
+          <div><b id="userName">—</b><span id="userRole">管理员</span></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="admin-wrap">
+
+      <!-- 概览 -->
+      <section class="tab-panel is-active" data-panel="overview">
+        <div class="grid-4">
+          <article class="stat cyan">
+            <div class="s-label"><span>授权用户</span><span class="badge b-blue">USERS</span></div>
+            <div class="s-value" id="ovUsers">—</div>
+            <div class="s-sub"><span id="ovUsersSub">—</span></div>
+          </article>
+          <article class="stat gold">
+            <div class="s-label"><span>可用授权码</span><span class="badge b-amber">CODES</span></div>
+            <div class="s-value" id="ovCodes">—</div>
+            <div class="s-sub"><span id="ovCodesSub">—</span></div>
+          </article>
+          <article class="stat green">
+            <div class="s-label"><span>预测命中率</span><span class="badge b-green">LEDGER</span></div>
+            <div class="s-value" id="ovHitRate">—</div>
+            <div class="s-sub"><span id="ovPredSub">—</span></div>
+          </article>
+          <article class="stat blue">
+            <div class="s-label"><span>开奖数据</span><span class="badge b-blue">DRAWS</span></div>
+            <div class="s-value" id="ovDraws">—</div>
+            <div class="s-sub"><span id="ovDrawsSub">—</span></div>
+          </article>
+        </div>
+
+        <div class="grid-2-1 mt">
+          <article class="acard market-card" id="ovMarketCard">
+            <div class="acard-head">
+              <div>
+                <h3>上游采集状态</h3>
+                <p>UPSTREAM MARKET WINDOW</p>
+              </div>
+              <span class="badge" id="ovMarketBadge"><span class="dot"></span><span id="ovMarketBadgeText">—</span></span>
+            </div>
+            <div class="market-top">
+              <div class="market-state" id="ovMarketState">—</div>
+              <span class="muted mono" id="ovMarketClock">—</span>
+            </div>
+            <p class="market-sub" id="ovMarketHint">—</p>
+            <div class="market-count"><b id="ovMarketRemain">--:--</b><span id="ovMarketRemainLabel">—</span></div>
+            <div class="market-window">
+              <div><span>休市开始</span><b id="ovCloseStart">--:--</b></div>
+              <div><span>恢复采集</span><b id="ovCloseEnd">--:--</b></div>
+              <div><span id="ovNextLabel">下一次休市</span><b id="ovNextClose">—</b></div>
+            </div>
+            <div class="market-actions">
+              <button type="button" class="abtn abtn-line abtn-sm" id="ovSyncBtn">立即同步</button>
+              <button type="button" class="abtn abtn-line abtn-sm" data-goto="sync">采集配置</button>
+              <a class="abtn abtn-line abtn-sm" href="/">查看大屏</a>
+            </div>
+          </article>
+
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>最近操作</h3><p>AUDIT TRAIL</p></div>
+              <span class="badge b-gray" id="ovAuditCount">—</span>
+            </div>
+            <div class="audit-list" id="ovAudit">
+              <div class="a-empty">加载中…</div>
+            </div>
+          </article>
+        </div>
+
+        <div class="grid-2 mt">
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>存储占用</h3><p>DATA &amp; DATABASES</p></div>
+              <div class="head-side">
+                <button type="button" class="abtn abtn-line abtn-sm" id="ovBackupBtn">立即备份</button>
+                <button type="button" class="abtn abtn-line abtn-sm" data-goto="db">数据库</button>
+              </div>
+            </div>
+            <div class="file-list" id="ovFiles">
+              <div class="a-empty">加载中…</div>
+            </div>
+          </article>
+
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>快捷操作</h3><p>QUICK ACTIONS</p></div>
+            </div>
+            <div class="market-actions" style="margin-top:0">
+              <button type="button" class="abtn abtn-primary abtn-sm" data-goto="codes">生成授权码</button>
+              <button type="button" class="abtn abtn-line abtn-sm" data-goto="users">管理用户</button>
+              <button type="button" class="abtn abtn-line abtn-sm" data-goto="logs">预测日志</button>
+              <button type="button" class="abtn abtn-line abtn-sm" data-goto="settings">平台设置</button>
+              <button type="button" class="abtn abtn-line abtn-sm" data-goto="server">服务器信息</button>
+            </div>
+            <div class="kv-grid mt" id="ovQuick">
+              <div class="kv"><span>服务运行</span><b class="mono" id="ovUptime">—</b></div>
+              <div class="kv"><span>最近同步</span><b class="mono" id="ovLastSync">—</b></div>
+              <div class="kv"><span>数据覆盖</span><b class="mono" id="ovCoverage">—</b></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 用户管理 -->
+      <section class="tab-panel" data-panel="users">
+        <article class="acard">
+          <div class="acard-head">
+            <div><h3>用户列表</h3><p>USER &amp; AUTHORIZATION</p></div>
+            <div class="head-side">
+              <button type="button" class="abtn abtn-primary abtn-sm" id="userCreateBtn">新建用户</button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <span class="seek">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="ainput a-input-sm" id="userSearch" placeholder="搜索用户名 / 邮箱 / 备注">
+            </span>
+            <select class="aselect a-input-sm" id="userStatus">
+              <option value="all">状态 · 全部</option>
+              <option value="active">启用</option>
+              <option value="disabled">停用</option>
+            </select>
+            <select class="aselect a-input-sm" id="userRole">
+              <option value="all">角色 · 全部</option>
+              <option value="admin">管理员</option>
+              <option value="user">普通用户</option>
+            </select>
+            <span class="spacer"></span>
+            <button type="button" class="abtn abtn-line abtn-sm" id="userRefresh">刷新</button>
+          </div>
+          <div class="table-scroll">
+            <table class="a-table">
+              <thead>
+                <tr>
+                  <th>用户</th><th>角色</th><th>状态</th><th>会话</th>
+                  <th>注册时间</th><th>最近登录</th><th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="userBody">
+                <tr><td colspan="7" class="empty-row">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="apager" id="userPager"></div>
+        </article>
+      </section>
+
+      <!-- 授权码 -->
+      <section class="tab-panel" data-panel="codes">
+        <div class="grid-1-2">
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>生成授权码</h3><p>ISSUE INVITE CODES</p></div>
+            </div>
+            <form id="codeForm">
+              <div class="afield">
+                <label for="codePrefix">授权码前缀</label>
+                <input class="ainput" id="codePrefix" maxlength="12" placeholder="默认 PC28" autocomplete="off" spellcheck="false">
+                <p class="hint">2–12 位字母或数字；留空则使用平台默认前缀</p>
+              </div>
+              <div class="afield-row">
+                <div class="afield">
+                  <label for="codeCount">生成数量</label>
+                  <input class="ainput" id="codeCount" type="number" min="1" max="50" value="1">
+                </div>
+                <div class="afield">
+                  <label for="codeUses">每码可用次数</label>
+                  <input class="ainput" id="codeUses" type="number" min="1" max="999" value="1">
+                </div>
+              </div>
+              <div class="afield">
+                <label for="codeDays">有效期（天，0 = 永久）</label>
+                <input class="ainput" id="codeDays" type="number" min="0" max="3650" value="30">
+              </div>
+              <div class="afield">
+                <label for="codeNote">备注</label>
+                <input class="ainput" id="codeNote" maxlength="100" placeholder="例如：渠道 A / 试用用户">
+              </div>
+              <button type="submit" class="abtn abtn-primary abtn-block" id="codeGenBtn">生成授权码</button>
+            </form>
+            <div id="codeResult" class="mt" hidden>
+              <div class="acard-head" style="margin-bottom:8px">
+                <div><h3 style="font-size:12.5px">本次生成</h3></div>
+                <button type="button" class="abtn abtn-line abtn-sm" id="codeCopyAll">复制全部</button>
+              </div>
+              <div class="file-list" id="codeResultList"></div>
+            </div>
+          </article>
+
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>授权码列表</h3><p>CODE LEDGER</p></div>
+              <div class="head-side"><span class="badge b-amber" id="codeUsable">—</span></div>
+            </div>
+            <div class="toolbar">
+              <span class="seek">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input class="ainput a-input-sm" id="codeSearch" placeholder="搜索授权码 / 备注">
+              </span>
+              <select class="aselect a-input-sm" id="codeStatus">
+                <option value="all">状态 · 全部</option>
+                <option value="active">可用</option>
+                <option value="used">已用尽 / 过期</option>
+                <option value="disabled">已停用</option>
+              </select>
+              <span class="spacer"></span>
+              <button type="button" class="abtn abtn-line abtn-sm" id="codeRefresh">刷新</button>
+            </div>
+            <div class="table-scroll">
+              <table class="a-table">
+                <thead>
+                  <tr><th>授权码</th><th>状态</th><th>使用</th><th>有效期</th><th>备注</th><th>操作</th></tr>
+                </thead>
+                <tbody id="codeBody">
+                  <tr><td colspan="6" class="empty-row">加载中…</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="apager" id="codePager"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 预测日志 -->
+      <section class="tab-panel" data-panel="logs">
+        <div class="grid-4">
+          <article class="stat"><div class="s-label"><span>单双</span><span class="badge b-blue">OE</span></div><div class="s-value" id="logOeRate">—</div><div class="s-sub"><span id="logOeSub">—</span></div></article>
+          <article class="stat"><div class="s-label"><span>大小</span><span class="badge b-blue">BS</span></div><div class="s-value" id="logBsRate">—</div><div class="s-sub"><span id="logBsSub">—</span></div></article>
+          <article class="stat"><div class="s-label"><span>双组</span><span class="badge b-blue">DG</span></div><div class="s-value" id="logDgRate">—</div><div class="s-sub"><span id="logDgSub">—</span></div></article>
+          <article class="stat cyan"><div class="s-label"><span>总计</span><span class="badge b-green">ALL</span></div><div class="s-value" id="logAllRate">—</div><div class="s-sub"><span id="logAllSub">—</span></div></article>
+        </div>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>本站预测记录</h3><p>LOCAL PREDICTION LEDGER · 赛前快照，开奖后复核</p></div>
+            <div class="head-side">
+              <a class="abtn abtn-line abtn-sm" id="logExport" href="/api/admin/export/predictions" download>导出 CSV</a>
+              <button type="button" class="abtn abtn-danger abtn-sm" id="logClearBtn">清空记录</button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <select class="aselect a-input-sm" id="logMarket">
+              <option value="all">玩法 · 全部</option>
+              <option value="oe">单双</option>
+              <option value="bs">大小</option>
+              <option value="dg">双组</option>
+            </select>
+            <select class="aselect a-input-sm" id="logResult">
+              <option value="all">结果 · 全部</option>
+              <option value="hit">命中</option>
+              <option value="miss">未中</option>
+              <option value="pending">待开奖</option>
+            </select>
+            <span class="seek">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="ainput a-input-sm" id="logSearch" placeholder="按周期号搜索">
+            </span>
+            <span class="spacer"></span>
+            <button type="button" class="abtn abtn-line abtn-sm" id="logRefresh">刷新</button>
+          </div>
+          <div class="table-scroll">
+            <table class="a-table">
+              <thead>
+                <tr><th>期号</th><th>记录时间</th><th>单双</th><th>大小</th><th>双组</th><th>和值</th><th>命中</th><th>复核时间</th></tr>
+              </thead>
+              <tbody id="logBody">
+                <tr><td colspan="8" class="empty-row">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="apager" id="logPager"></div>
+        </article>
+      </section>
+
+      <!-- 内置方案 -->
+      <section class="tab-panel" data-panel="builtin">
+        <div class="grid-4">
+          <article class="stat"><div class="s-label"><span>双组命中率</span><span class="badge b-blue">DG</span></div><div class="s-value" id="biHitRate">—</div><div class="s-sub"><span id="biHitSub">—</span></div></article>
+          <article class="stat"><div class="s-label"><span>近 30 期</span><span class="badge b-blue">30D</span></div><div class="s-value" id="biRecentRate">—</div><div class="s-sub"><span id="biRecentSub">—</span></div></article>
+          <article class="stat"><div class="s-label"><span>当前连势</span><span class="badge b-green">STREAK</span></div><div class="s-value" id="biStreak">—</div><div class="s-sub"><span id="biStreakSub">—</span></div></article>
+          <article class="stat cyan"><div class="s-label"><span>最高连中 / 连错</span><span class="badge b-green">BEST</span></div><div class="s-value" id="biBest">—</div><div class="s-sub"><span id="biBestSub">—</span></div></article>
+        </div>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>20 种内置方案 · 逐期表现</h3><p>LOCAL SCHEMES · 只用本地开奖走查评分 · 目标 <b id="biTargetIssue">—</b> 期</p></div>
+            <div class="head-side">
+              <span class="badge b-blue" id="biPool">聚合 0 种</span>
+              <button type="button" class="abtn abtn-line abtn-sm" id="biRefresh">刷新</button>
+              <button type="button" class="abtn abtn-danger abtn-sm" id="biClearBtn">清空内置记录</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="a-table">
+              <thead>
+                <tr><th>#</th><th>方案</th><th>优势维度</th><th>评分</th><th>双组命中率</th><th>单双</th><th>大小</th><th>近 10</th><th>连势</th><th>下期双组</th></tr>
+              </thead>
+              <tbody id="biSchemeBody">
+                <tr><td colspan="10" class="empty-row">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>内置共识记录</h3><p>CONSENSUS LEDGER · 赛前写入，开奖后复核；回测为本功能上线时补写的近 30 期</p></div>
+          </div>
+          <div class="table-scroll">
+            <table class="a-table">
+              <thead>
+                <tr><th>期号</th><th>推荐双组</th><th>一致度</th><th>和值</th><th>实际</th><th>结果</th><th>来源</th><th>复核时间</th></tr>
+              </thead>
+              <tbody id="biRecBody">
+                <tr><td colspan="8" class="empty-row">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="apager" id="biPager"></div>
+        </article>
+      </section>
+
+      <!-- 邮件提醒 -->
+      <section class="tab-panel" data-panel="mail">
+        <div class="aalert info show" style="margin-bottom:14px">
+          当某个玩法「当前连错」达到阈值 X 时，开奖复核后自动发送一封邮件；同一轮连错只提醒一次，命中后自动重置。SMTP 密码保存后不再回显，留空表示保持原密码。
+        </div>
+
+        <div class="grid-2">
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>提醒规则</h3><p>ALERT RULES</p></div>
+              <span class="badge" id="mailStatusBadge"><span class="dot"></span><span id="mailStatusText">读取中…</span></span>
+            </div>
+            <div class="set-body">
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>启用邮件提醒</b><span>关闭后不再触发任何连错邮件，配置仍会保留。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="mail_enabled"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield-row">
+                <div class="afield"><label for="set-mail_threshold_oe">单双连错阈值 X</label><input class="ainput" id="set-mail_threshold_oe" data-key="mail_threshold_oe" type="number" min="0" max="50"><p class="hint">0 = 不提醒</p></div>
+                <div class="afield"><label for="set-mail_threshold_bs">大小连错阈值 X</label><input class="ainput" id="set-mail_threshold_bs" data-key="mail_threshold_bs" type="number" min="0" max="50"><p class="hint">0 = 不提醒</p></div>
+                <div class="afield"><label for="set-mail_threshold_dg">双组连错阈值 X</label><input class="ainput" id="set-mail_threshold_dg" data-key="mail_threshold_dg" type="number" min="0" max="50"><p class="hint">0 = 不提醒</p></div>
+              </div>
+              <div class="afield full"><p class="hint" id="mailLastHint">尚未发送过提醒。</p></div>
+            </div>
+          </article>
+
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>发件服务器</h3><p>SMTP SERVER</p></div>
+              <button type="button" class="abtn abtn-line abtn-sm" id="mailTestBtn">发送测试邮件</button>
+            </div>
+            <div class="set-body">
+              <div class="afield-row">
+                <div class="afield"><label for="set-smtp_host">SMTP 服务器</label><input class="ainput" id="set-smtp_host" data-key="smtp_host" maxlength="120" placeholder="smtp.qq.com" autocomplete="off" spellcheck="false"></div>
+                <div class="afield"><label for="set-smtp_port">端口</label><input class="ainput" id="set-smtp_port" data-key="smtp_port" type="number" min="1" max="65535" placeholder="465"></div>
+              </div>
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>SSL 直连</b><span>465 端口请开启；587 / 25 端口请关闭（自动尝试 STARTTLS）。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="smtp_secure"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield-row">
+                <div class="afield"><label for="set-smtp_user">账号</label><input class="ainput" id="set-smtp_user" data-key="smtp_user" maxlength="120" autocomplete="off" spellcheck="false"></div>
+                <div class="afield"><label for="set-smtp_pass">密码 / 授权码</label><input class="ainput" id="set-smtp_pass" data-key="smtp_pass" type="password" maxlength="200" autocomplete="new-password" placeholder="留空保持不变"></div>
+              </div>
+              <div class="afield"><label for="set-smtp_from">发件人</label><input class="ainput" id="set-smtp_from" data-key="smtp_from" maxlength="200" placeholder="PC28 提醒 &lt;alert@example.com&gt;"></div>
+              <div class="afield"><label for="set-mail_to">收件人</label><input class="ainput" id="set-mail_to" data-key="mail_to" maxlength="500" placeholder="多个邮箱用逗号或分号分隔"><p class="hint">建议使用同一个邮箱作为发件人与收件人，便于通过服务商风控。</p></div>
+            </div>
+          </article>
+        </div>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>邮件主题与模板</h3><p>SUBJECT &amp; HTML TEMPLATE</p></div>
+            <div class="head-side">
+              <button type="button" class="abtn abtn-line abtn-sm" id="mailResetTpl">恢复内置模板</button>
+              <button type="button" class="abtn abtn-line abtn-sm" id="mailPreviewBtn">预览</button>
+            </div>
+          </div>
+          <div class="set-body">
+            <div class="afield full"><label for="set-mail_subject">邮件主题</label><input class="ainput" id="set-mail_subject" data-key="mail_subject" maxlength="200" placeholder="【{{siteName}}】{{marketLabel}}连错 {{streak}} 期提醒"></div>
+            <div class="afield full">
+              <label for="set-mail_template">HTML 模板（留空使用内置标准模板）</label>
+              <textarea class="atextarea mail-tpl" id="set-mail_template" data-key="mail_template" maxlength="20000" spellcheck="false" placeholder="留空使用内置美化模板；支持下列占位符"></textarea>
+              <p class="hint">占位符：{{siteName}} {{marketLabel}} {{marketKey}} {{streak}} {{threshold}} {{issue}} {{pick}} {{actual}} {{sum}} {{hitRate}} {{bestMiss}} {{time}}；{{{rows}}} 为近期记录表格（三花括号不转义）。</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>效果预览</h3><p>LIVE PREVIEW · 示例数据</p></div>
+            <span class="badge b-gray" id="mailPreviewState">尚未预览</span>
+          </div>
+          <div class="mail-preview-wrap">
+            <iframe id="mailPreviewFrame" title="邮件模板预览" sandbox="" class="mail-preview-frame"></iframe>
+          </div>
+        </article>
+
+        <div class="save-bar">
+          <span class="sb-hint" id="mailSavedHint">修改后点击保存；测试邮件会使用已保存的 SMTP 配置。</span>
+          <button type="button" class="abtn abtn-primary" id="mailSaveBtn">保存邮件设置</button>
+        </div>
+      </section>
+
+      <!-- 平台设置 -->
+      <section class="tab-panel" data-panel="settings">
+        <div class="aalert info show" style="margin-bottom:14px">
+          设置保存后立即生效。关闭「登录保护」后大屏将对外公开；开启「维护模式」后普通用户只能看到维护页。
+        </div>
+        <form class="settings-form" id="settingsForm">
+          <section class="set-section">
+            <div class="set-head"><div><h4>站点信息</h4><p>显示在登录页与大屏顶部</p></div></div>
+            <div class="set-body">
+              <div class="afield"><label for="set-site_name">站点名称</label><input class="ainput" id="set-site_name" data-key="site_name" maxlength="40"></div>
+              <div class="afield"><label for="set-site_sub">副标题</label><input class="ainput" id="set-site_sub" data-key="site_sub" maxlength="80"></div>
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>公告栏</b><span>开启后，公告内容显示在大屏顶部与登录页。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="notice_enabled"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield full"><label for="set-notice">公告内容</label><textarea class="atextarea" id="set-notice" data-key="notice" maxlength="500" placeholder="例如：今晚 18:58–19:33 上游休市，数据暂停采集。"></textarea></div>
+            </div>
+          </section>
+
+          <section class="set-section">
+            <div class="set-head"><div><h4>访问控制</h4><p>登录、注册与维护模式</p></div></div>
+            <div class="set-body">
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>登录保护</b><span>开启后，访问大屏与数据接口必须登录。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="require_login"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>开放注册</b><span>关闭后，注册页停止接受新账号（已有账号不受影响）。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="allow_register"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield">
+                <label for="set-code_prefix">授权码默认前缀</label>
+                <input class="ainput" id="set-code_prefix" data-key="code_prefix" maxlength="12" placeholder="PC28" autocomplete="off" spellcheck="false">
+                <p class="hint">2–12 位字母或数字；生成时填写的临时前缀优先。</p>
+              </div>
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>维护模式</b><span>开启后，除管理员外所有访问跳转到维护页面。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="maintenance"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield full"><label for="set-maintenance_msg">维护提示文案</label><textarea class="atextarea" id="set-maintenance_msg" data-key="maintenance_msg" maxlength="500"></textarea></div>
+            </div>
+          </section>
+
+          <section class="set-section">
+            <div class="set-head">
+              <div><h4>休市窗口</h4><p>窗口内停止全部上游拉取；按北京时间计算</p></div>
+              <span class="badge b-amber" id="setMarketNow">—</span>
+            </div>
+            <div class="set-body">
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>启用每日休市</b><span>默认 18:58 停止拉取，19:33 恢复；大屏会展示休市状态。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="market_close_enabled"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield"><label for="set-market_close_start">停止拉取时间</label><input class="ainput" id="set-market_close_start" data-key="market_close_start" type="time" step="60"></div>
+              <div class="afield"><label for="set-market_close_end">恢复拉取时间</label><input class="ainput" id="set-market_close_end" data-key="market_close_end" type="time" step="60"></div>
+              <div class="afield full"><p class="hint" id="setMarketHint">—</p></div>
+            </div>
+          </section>
+
+          <section class="set-section">
+            <div class="set-head"><div><h4>数据采集</h4><p>自动采集开关与频率</p></div></div>
+            <div class="set-body">
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>开奖数据自动采集</b><span>关闭后，仅保留手动同步与已有缓存。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="draw_sync_enabled"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield"><label for="set-draw_sync_interval">采集间隔（秒）</label><input class="ainput" id="set-draw_sync_interval" data-key="draw_sync_interval" type="number" min="10" max="600"></div>
+              <div class="afield full">
+                <div class="switch-row">
+                  <div class="sr-main"><b>算法数据自动刷新</b><span>关闭后，算法缓存不会自动更新。</span></div>
+                  <label class="pswitch"><input type="checkbox" data-key="formula_sync_enabled"><span class="track"><span class="thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="afield"><label for="set-formula_refresh_interval">算法刷新间隔（秒）</label><input class="ainput" id="set-formula_refresh_interval" data-key="formula_refresh_interval" type="number" min="30" max="3600"></div>
+              <div class="afield full"><p class="hint">算法源自身有刷新节流，实际最快约 210 秒一次。</p></div>
+            </div>
+          </section>
+
+          <div class="save-bar">
+            <span class="sb-hint" id="setSavedHint">修改后点击保存，全部设置立即生效。</span>
+            <button type="submit" class="abtn abtn-primary" id="settingsSaveBtn">保存设置</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 数据同步 -->
+      <section class="tab-panel" data-panel="sync">
+        <div class="grid-2">
+          <article class="acard market-card" id="syncMarketCard">
+            <div class="acard-head">
+              <div><h3>采集闸门</h3><p>MARKET GATE</p></div>
+              <span class="badge" id="syncMarketBadge"><span class="dot"></span><span id="syncMarketBadgeText">—</span></span>
+            </div>
+            <div class="market-top"><div class="market-state" id="syncMarketState">—</div></div>
+            <p class="market-sub" id="syncMarketHint">—</p>
+            <div class="market-count"><b id="syncMarketRemain">--:--</b><span id="syncMarketRemainLabel">—</span></div>
+            <div class="market-window">
+              <div><span>休市开始</span><b id="syncStart">--:--</b></div>
+              <div><span>恢复采集</span><b id="syncEnd">--:--</b></div>
+              <div><span id="syncNextLabel">下一次休市</span><b id="syncNext">—</b></div>
+            </div>
+            <p class="market-sub" id="syncGateNote">休市窗口内所有接口都会拒绝拉取上游数据。</p>
+          </article>
+
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>采集配置</h3><p>AUTO COLLECTION</p></div>
+              <button type="button" class="abtn abtn-line abtn-sm" data-goto="settings">修改设置</button>
+            </div>
+            <div class="kv-grid">
+              <div class="kv"><span>开奖采集</span><b id="syncDrawState">—</b></div>
+              <div class="kv"><span>采集间隔</span><b class="mono" id="syncDrawInterval">—</b></div>
+              <div class="kv"><span>算法刷新</span><b id="syncFormulaState">—</b></div>
+              <div class="kv"><span>算法间隔</span><b class="mono" id="syncFormulaInterval">—</b></div>
+              <div class="kv"><span>数据覆盖</span><b class="mono" id="syncCoverage">—</b></div>
+              <div class="kv"><span>最近同步</span><b class="mono" id="syncLast">—</b></div>
+            </div>
+            <div class="market-actions">
+              <button type="button" class="abtn abtn-primary abtn-sm" id="syncNowBtn">立即同步开奖</button>
+              <button type="button" class="abtn abtn-line abtn-sm" id="syncFormulaBtn">刷新算法数据</button>
+            </div>
+            <div class="afield mt">
+              <label for="syncDays">历史回补（天）</label>
+              <div style="display:flex;gap:8px">
+                <input class="ainput" id="syncDays" type="number" min="1" max="30" value="3" style="max-width:130px">
+                <button type="button" class="abtn abtn-line abtn-sm" id="syncBackfillBtn">开始回补</button>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>操作记录</h3><p>本次会话的同步结果</p></div>
+            <button type="button" class="abtn abtn-line abtn-sm" id="syncLogClear">清空</button>
+          </div>
+          <div class="log-box" id="syncLog"><div class="muted">暂无操作记录</div></div>
+        </article>
+      </section>
+
+      <!-- 数据库 -->
+      <section class="tab-panel" data-panel="db">
+        <div class="grid-2">
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>数据库文件</h3><p>DATA FILES</p></div>
+              <div class="head-side">
+                <button type="button" class="abtn abtn-line abtn-sm" id="dbBackupBtn">备份</button>
+                <button type="button" class="abtn abtn-line abtn-sm" id="dbVacuumBtn">压缩</button>
+              </div>
+            </div>
+            <div class="file-list" id="dbFiles">
+              <div class="a-empty">加载中…</div>
+            </div>
+            <div class="afield mt">
+              <label for="dbPruneDays">开奖数据保留天数（清理更早记录）</label>
+              <div style="display:flex;gap:8px">
+                <input class="ainput" id="dbPruneDays" type="number" min="1" max="365" value="40" style="max-width:130px">
+                <button type="button" class="abtn abtn-danger abtn-sm" id="dbPruneBtn">执行清理</button>
+              </div>
+            </div>
+          </article>
+
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>数据表</h3><p>TABLES &amp; ROWS</p></div>
+              <button type="button" class="abtn abtn-line abtn-sm" id="dbRefresh">刷新</button>
+            </div>
+            <div class="table-scroll">
+              <table class="a-table" style="min-width:520px">
+                <thead><tr><th>数据表</th><th class="ta-right">记录数</th><th class="ta-right">操作</th></tr></thead>
+                <tbody id="dbTables">
+                  <tr><td colspan="3" class="empty-row">加载中…</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="hint mt">平台库保存用户、会话、授权码、设置与审计；预测库保存本站赛前预测快照。每张表可单独清理，清理前建议先备份。</p>
+          </article>
+        </div>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>备份记录</h3><p>DATA/BACKUPS</p></div>
+            <div class="head-side"><span class="badge b-gray" id="dbBackupCount">—</span></div>
+          </div>
+          <div class="table-scroll">
+            <table class="a-table" style="min-width:420px">
+              <thead><tr><th>备份目录</th><th>时间</th><th class="ta-right">大小</th></tr></thead>
+              <tbody id="dbBackups">
+                <tr><td colspan="3" class="empty-row">暂无备份</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- 服务器 -->
+      <section class="tab-panel" data-panel="server">
+        <div class="grid-2">
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>运行环境</h3><p>RUNTIME</p></div>
+              <div class="head-side"><button type="button" class="abtn abtn-line abtn-sm" id="serverRefresh">刷新</button></div>
+            </div>
+            <div class="kv-grid" id="serverKv"></div>
+          </article>
+
+          <article class="acard">
+            <div class="acard-head">
+              <div><h3>资源使用</h3><p>RESOURCE USAGE</p></div>
+            </div>
+            <div class="meter">
+              <div class="m-head"><span>进程内存 RSS</span><b id="srvRss">—</b></div>
+              <div class="m-track"><span class="m-fill" id="srvRssBar" style="width:0"></span></div>
+            </div>
+            <div class="meter">
+              <div class="m-head"><span>系统内存占用</span><b id="srvMem">—</b></div>
+              <div class="m-track"><span class="m-fill" id="srvMemBar" style="width:0"></span></div>
+            </div>
+            <div class="meter" id="srvDiskMeter">
+              <div class="m-head"><span>磁盘占用</span><b id="srvDisk">—</b></div>
+              <div class="m-track"><span class="m-fill" id="srvDiskBar" style="width:0"></span></div>
+            </div>
+            <div class="kv-grid mt">
+              <div class="kv"><span>CPU 核心</span><b class="mono" id="srvCores">—</b></div>
+              <div class="kv"><span>负载 1 / 5 / 15</span><b class="mono" id="srvLoad">—</b></div>
+              <div class="kv"><span>数据目录</span><b class="mono" id="srvDataSize">—</b></div>
+            </div>
+            <div class="kv-grid mt">
+              <div class="kv"><span>开奖采集</span><b id="srvDrawSync">—</b></div>
+              <div class="kv"><span>算法刷新</span><b id="srvFormulaSync">—</b></div>
+              <div class="kv"><span>登录保护</span><b id="srvRequireLogin">—</b></div>
+            </div>
+          </article>
+        </div>
+
+        <article class="acard mt">
+          <div class="acard-head"><div><h3>服务详情</h3><p>SERVICE DETAIL</p></div></div>
+          <div class="kv-grid" id="serverDetail"></div>
+        </article>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- 用户详情 -->
+<div class="amodal-mask" id="userModal" hidden>
+  <div class="amodal wide" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+    <header class="amodal-head">
+      <div><h3 id="userModalTitle">用户详情</h3><p id="userModalSub">USER DETAIL</p></div>
+      <button type="button" class="amodal-close" data-close="userModal" aria-label="关闭">×</button>
+    </header>
+    <div class="amodal-body" id="userModalBody"></div>
+  </div>
+</div>
+
+<!-- 新建用户 -->
+<div class="amodal-mask" id="createUserModal" hidden>
+  <div class="amodal" role="dialog" aria-modal="true" aria-labelledby="createUserTitle">
+    <header class="amodal-head">
+      <div><h3 id="createUserTitle">新建用户</h3><p>管理员可直接创建账号，无需授权码</p></div>
+      <button type="button" class="amodal-close" data-close="createUserModal" aria-label="关闭">×</button>
+    </header>
+    <form id="createUserForm">
+      <div class="amodal-body">
+        <div class="afield-row">
+          <div class="afield"><label for="cuUsername">用户名</label><input class="ainput" id="cuUsername" maxlength="20" placeholder="3–20 位" required></div>
+          <div class="afield"><label for="cuPassword">初始密码</label><input class="ainput" id="cuPassword" type="text" maxlength="64" placeholder="至少 6 位" required></div>
+        </div>
+        <div class="afield-row">
+          <div class="afield">
+            <label for="cuRole">角色</label>
+            <select class="aselect" id="cuRole"><option value="user">普通用户</option><option value="admin">管理员</option></select>
+          </div>
+          <div class="afield">
+            <label for="cuStatus">状态</label>
+            <select class="aselect" id="cuStatus"><option value="active">启用</option><option value="disabled">停用</option></select>
+          </div>
+        </div>
+        <div class="afield"><label for="cuEmail">邮箱（选填）</label><input class="ainput" id="cuEmail" maxlength="120"></div>
+        <div class="afield"><label for="cuNote">备注（选填）</label><input class="ainput" id="cuNote" maxlength="200"></div>
+      </div>
+      <div class="amodal-foot">
+        <button type="button" class="abtn abtn-line" data-close="createUserModal">取消</button>
+        <button type="submit" class="abtn abtn-primary" id="cuSubmit">创建用户</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 通用确认 -->
+<div class="amodal-mask" id="confirmModal" hidden>
+  <div class="amodal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <header class="amodal-head">
+      <div><h3 id="confirmTitle">确认操作</h3><p id="confirmSub">CONFIRM</p></div>
+      <button type="button" class="amodal-close" data-close="confirmModal" aria-label="关闭">×</button>
+    </header>
+    <div class="amodal-body">
+      <p id="confirmMsg" style="margin:0;font-size:13px;line-height:1.7;color:#c7d8ee"></p>
+      <div class="afield mt" id="confirmPhraseWrap" hidden>
+        <label for="confirmPhrase">输入 <b class="mono" id="confirmPhraseWord">CLEAR</b> 以确认</label>
+        <input class="ainput" id="confirmPhrase" autocomplete="off">
+      </div>
+    </div>
+    <div class="amodal-foot">
+      <button type="button" class="abtn abtn-line" id="confirmCancel">取消</button>
+      <button type="button" class="abtn abtn-danger" id="confirmOk">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 通用输入（重置密码） -->
+<div class="amodal-mask" id="promptModal" hidden>
+  <div class="amodal" role="dialog" aria-modal="true" aria-labelledby="promptTitle">
+    <header class="amodal-head">
+      <div><h3 id="promptTitle">输入</h3><p id="promptSub">INPUT</p></div>
+      <button type="button" class="amodal-close" data-close="promptModal" aria-label="关闭">×</button>
+    </header>
+    <div class="amodal-body">
+      <div class="afield"><label for="promptInput" id="promptLabel">值</label><input class="ainput" id="promptInput"></div>
+      <p class="hint" id="promptHint"></p>
+    </div>
+    <div class="amodal-foot">
+      <button type="button" class="abtn abtn-line" id="promptCancel">取消</button>
+      <button type="button" class="abtn abtn-primary" id="promptOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+<script src="assets/admin.js?v=10"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "pc28-data-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "加拿大PC28 开奖数据采集 · 统计分析 · 科技风数据终端",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "start:backfill": "node server.js --backfill=14",
+    "sync": "node server.js --sync-only"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
