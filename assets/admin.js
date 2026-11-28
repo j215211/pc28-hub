@@ -784,6 +784,17 @@
       $('#biBestSub').textContent = '回测 ' + num(s.backtest) + ' · 实盘 ' + num(s.live);
       $('#biTargetIssue').textContent = d.targetIssue || '—';
       $('#biPool').textContent = '方案库 ' + num(s.pool || (d.schemes || []).length) + ' 种';
+      const trend = d.trend || {};
+      const trendEl = $('#biTrend');
+      if (trendEl) {
+        const oe = trend.oe || {};
+        const bs = trend.bs || {};
+        trendEl.textContent = '走势 ' + (trend.mode || '—');
+        trendEl.title = '单双连' + (oe.len || 0) + '期 · 同长延续 ' + (oe.cond == null ? '—' : oe.cond + '%') +
+          ' · 近120延续 ' + (oe.persist == null ? '—' : oe.persist + '%') +
+          ' / 大小连' + (bs.len || 0) + '期 · 同长延续 ' + (bs.cond == null ? '—' : bs.cond + '%') +
+          ' · 近120延续 ' + (bs.persist == null ? '—' : bs.persist + '%');
+      }
 
       const body = $('#biSchemeBody');
       const schemes = d.schemes || [];
@@ -792,11 +803,15 @@
       } else {
         body.innerHTML = schemes.map((r, i) => {
           const nx = r.next || {};
+          const tip = '动态评分 ' + (r.dynScore == null ? '—' : r.dynScore) +
+            ' · 近期单双 ' + (r.accOe == null ? '—' : r.accOe + '%') +
+            ' / 大小 ' + (r.accBs == null ? '—' : r.accBs + '%') +
+            ' / 双组 ' + (r.accPair == null ? '—' : r.accPair + '%');
           return '<tr>' +
             '<td class="num muted">' + (i + 1) + '</td>' +
             '<td><div class="user-cell"><div class="u-name"><b>' + esc(r.name) + '</b><span>' + esc(r.desc || '') + '</span></div></div></td>' +
             '<td><span class="badge b-gray">' + esc(BI_DIM[r.focus] || r.focus || '—') + '</span></td>' +
-            '<td class="num">' + (r.score == null ? '—' : r.score) + '</td>' +
+            '<td class="num" title="' + esc(tip) + '">' + (r.score == null ? '—' : r.score) + '</td>' +
             '<td class="num">' + (r.pairRate == null ? '—' : r.pairRate + '%') + '</td>' +
             '<td class="num muted">' + (r.oeRate == null ? '—' : r.oeRate + '%') + '</td>' +
             '<td class="num muted">' + (r.bsRate == null ? '—' : r.bsRate + '%') + '</td>' +

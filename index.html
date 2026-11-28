@@ -278,7 +278,7 @@
     <header class="panel-head bi-head">
       <div>
         <h2>内置方案 <span class="dg-tag">LOCAL</span></h2>
-        <p class="sub" id="biSub">20 种本地规则 · 独立于上游算法 · 逐期走查评分</p>
+        <p class="sub" id="biSub">20 种本地规则 · 独立于上游算法 · 逐期走查 + 近期命中率动态加权</p>
       </div>
       <div class="bi-head-side">
         <span class="fp-target">下期 <b id="biIssue">——</b></span>
@@ -297,11 +297,11 @@
         </div>
         <div class="bi-compare" id="biCompare">等待内置方案计算…</div>
         <div class="bi-stats" id="biStats"></div>
-        <p class="dg-disclaimer">内置方案只读取本地开奖记录，不依赖上游算法，因此可与上游双组对照参考；开奖后自动复核并记账，不做事后补录。</p>
+        <p class="dg-disclaimer">内置方案只读取本地开奖记录。和值分布决定双组理论覆盖约 53.8%，算法以高覆盖对角为底，再按近期命中率与连开走势动态微调；与上游算法独立，可对照参考。开奖后自动复核并记账，不做事后补录。</p>
       </article>
       <div class="bi-side">
         <div class="bi-block">
-          <div class="dg-block-head"><span>Top 3 方案</span><span class="dg-mini">按走查评分</span></div>
+          <div class="dg-block-head"><span>Top 3 方案</span><span class="dg-mini">按动态评分</span></div>
           <div class="bi-top" id="biTop"><div class="bi-empty">加载中…</div></div>
         </div>
         <div class="bi-block">
@@ -611,6 +611,6 @@
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=32"></script>
+<script src="assets/app.js?v=33"></script>
 </body>
 </html>

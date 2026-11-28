@@ -1144,14 +1144,26 @@
     cmp.textContent = biCompareText(bi);
     cmp.className = 'bi-compare' + (bi.compare && bi.compare.state ? ' is-' + bi.compare.state : '');
 
+    const tr = bi.trend || {};
+    const oeM = c.oe || {};
+    const bsM = c.bs || {};
+    const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
+    const trendTip = tr.oe && tr.bs
+      ? '单双连' + (tr.oe.len || 0) + '期 · 同长延续 ' + tr.oe.cond + '% · 近120延续 ' + tr.oe.persist + '% / ' +
+        '大小连' + (tr.bs.len || 0) + '期 · 同长延续 ' + tr.bs.cond + '% · 近120延续 ' + tr.bs.persist + '%'
+      : '';
     $('#biStats').innerHTML = [
-      ['双组一致度', ready ? dg.pct + '%' : '—'],
+      ['预估覆盖', ready ? dg.pct + '%' : '—'],
       ['覆盖范围', dg.cover || '—'],
+      ['走势模式', tr.mode || '—', trendTip],
+      ['单双倾向', dimText(oeM)],
+      ['大小倾向', dimText(bsM)],
       ['近 30 期', s.recentHitRate == null ? '—' : s.recentHitRate + '%'],
       ['当前连势', biStreakText(s.streak)],
       ['最高连中', (s.bestHit || 0) + ' 期'],
       ['聚合方案', (dg.pool == null ? (bi.pool || []).length : dg.pool) + ' 种'],
-    ].map(([k, v]) => '<div class="bi-stat"><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
+    ].map(([k, v, tip]) => '<div class="bi-stat"' + (tip ? ' title="' + escHtml(tip) + '"' : '') +
+      '><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
 
     const top = bi.schemes || [];
     $('#biTop').innerHTML = top.length ? top.map((t, i) =>
@@ -1375,13 +1387,19 @@
     }
     const s = bi.summary || {};
     const dg = (bi.consensus || {}).dg || {};
+    const tr = bi.trend || {};
+    const oeM = (bi.consensus || {}).oe || {};
+    const bsM = (bi.consensus || {}).bs || {};
+    const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
     setPredCopyEnabled((bi.recent || []).length > 0);
     $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
-    $('#predNote').textContent = '内置 20 种方案只读取本地开奖记录，按逐期走查评分排序后加权聚合推荐双组；与上游算法相互独立，可用于交叉验证，不做事后补录。';
+    $('#predNote').textContent = '内置 20 种方案只读取本地开奖记录。和值分布使「大双+小单」天然覆盖约 53.8%，算法以此为底，再结合逐期走查评分、近期命中率与连开走势动态微调；与上游算法相互独立，可用于交叉验证，不做事后补录。';
     const stats = [
       ['共识双组', dg.pick || '—'],
-      ['一致度', dg.pct == null ? '--' : dg.pct + '%'],
+      ['预估覆盖', dg.pct == null ? '--' : dg.pct + '%'],
       ['覆盖', dg.cover || '—'],
+      ['走势', tr.mode || '—'],
+      ['单双 / 大小', dimText(oeM) + ' · ' + dimText(bsM)],
       ['近 30 期', s.recentHitRate == null ? '--' : s.recentHitRate + '%'],
       ['当前连势', biStreakText(s.streak)],
       ['最高连中', (s.bestHit || 0) + ' 期'],
@@ -1398,6 +1416,10 @@
     }
     $('#predList').innerHTML = all.map((r, i) => {
       const dim = r.focus === 'oe' ? '单双' : r.focus === 'bs' ? '大小' : '自动';
+      const dynTip = '动态评分 ' + (r.dynScore == null ? '—' : r.dynScore) +
+        ' · 近期单双 ' + (r.accOe == null ? '—' : r.accOe + '%') +
+        ' / 大小 ' + (r.accBs == null ? '—' : r.accBs + '%') +
+        ' / 双组 ' + (r.accPair == null ? '—' : r.accPair + '%');
       const st = r.streak && r.streak.len
         ? '<span class="bi-chip ' + (r.streak.dir === 'hit' ? 'hit' : 'miss') + '">' +
           (r.streak.dir === 'hit' ? '连中 ' : '连错 ') + r.streak.len + '</span>'
@@ -1405,7 +1427,7 @@
       return '<div class="pred-row bi-row">' +
         '<span class="bi-name"><b>' + escHtml(r.name) + '</b><i>0' + (i + 1) + '</i></span>' +
         '<span class="bi-dim">' + escHtml(dim) + '</span>' +
-        '<span class="bi-rate">' + (r.pairRate == null ? '—' : r.pairRate + '%') + '</span>' +
+        '<span class="bi-rate" title="' + escHtml(dynTip) + '">' + (r.pairRate == null ? '—' : r.pairRate + '%') + '</span>' +
         '<span class="bi-h10">' + (r.hit10 == null ? '—' : r.hit10 + '/10') + '</span>' +
         '<span>' + st + '</span>' +
         '<span class="bi-pair">' + escHtml(r.next && r.next.pair ? r.next.pair : '—') + '</span>' +
