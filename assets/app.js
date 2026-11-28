@@ -1170,6 +1170,21 @@
       ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') +
         (m.tilt >= 0.5 ? ' · 倾斜 ' + m.tilt + 'pp' : '')
       : '—');
+    // 大小 / 单双 与双组并列展示：优先取综合融合结果，缺失时回退共识
+    const dimsBox = $('#biDims');
+    if (dimsBox) {
+      const fz = bi.fusion || {};
+      const tile = (label, m, fzM, kind) => {
+        const src = fzM && fzM.pick ? fzM : m;
+        if (!src || !src.pick) {
+          return '<span class="bi-dim-tile is-wait"><i>' + label + '</i><b>—</b></span>';
+        }
+        return '<span class="bi-dim-tile"><i>' + label + '</i>' +
+          '<b class="is-' + kind + '">' + escHtml(src.pick) + '</b>' +
+          '<em>' + (src.pct == null ? '—' : escHtml(String(src.pct)) + '%') + '</em></span>';
+      };
+      dimsBox.innerHTML = tile('大小', bsM, fz.bs, 'bs') + tile('单双', oeM, fz.oe, 'oe');
+    }
     const trendTip = tr.oe && tr.bs
       ? '单双连' + (tr.oe.len || 0) + '期 · 同长延续 ' + tr.oe.cond + '% · 近120延续 ' + tr.oe.persist + '%' +
         (oeM.trail == null ? '' : ' · 滚动 ' + oeM.trail + '%') + ' / ' +
@@ -1181,8 +1196,8 @@
       ['预估覆盖', ready ? dg.pct + '%' : '—'],
       ['覆盖范围', dg.cover || '—'],
       ['走势模式', tr.mode || '—', trendTip],
-      ['单双倾向', dimText(oeM)],
       ['大小倾向', dimText(bsM)],
+      ['单双倾向', dimText(oeM)],
       ['近 30 期', s.recentHitRate == null ? '—' : s.recentHitRate + '%'],
       ['当前连势', biStreakText(s.streak)],
       ['最高连中', (s.bestHit || 0) + ' 期'],
@@ -1276,7 +1291,8 @@
       '<span class="bi-rank">0' + (i + 1) + '</span>' +
       '<div class="bi-top-main"><b>' + escHtml(t.name) + '</b>' +
       '<span>双组命中 ' + (t.pairRate == null ? '—' : t.pairRate + '%') + ' · 评分 ' + (t.score == null ? '—' : t.score) + '</span></div>' +
-      '<span class="bi-next">' + escHtml(t.next && t.next.pair ? t.next.pair : '—') + '</span>' +
+      '<span class="bi-next"><b>' + escHtml(t.next && t.next.pair ? t.next.pair : '—') + '</b>' +
+      (t.next ? '<em>大小 ' + escHtml(t.next.bs) + ' · 单双 ' + escHtml(t.next.oe) + '</em>' : '') + '</span>' +
       '</div>').join('') : '<div class="bi-empty">暂无方案数据</div>';
 
     const hist = bi.recent || [];
@@ -1613,7 +1629,7 @@
     const bi = state.builtin.data;
     if (!bi) {
       $('#predStats').innerHTML = '';
-      $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
+      $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期 双组 · 大小 / 单双</span>';
       $('#predList').innerHTML = '<div class="pred-empty">正在计算内置方案…</div>';
       if (!state.builtin.loading) loadBuiltin(true).then(() => { if (state.pred.market === 'bi') renderBuiltinModal(); });
       return;
@@ -1625,14 +1641,14 @@
     const bsM = (bi.consensus || {}).bs || {};
     const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
     setPredCopyEnabled((bi.recent || []).length > 0);
-    $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
+    $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期 双组 · 大小 / 单双</span>';
     $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。各方案先给出自己的下期判断；综合动态融合以 28 方案等权票为底，同型趋势按 8 票、历史同时间 5 期按 5 票（向 50% 收缩 0.5）并入方向，再按 0.5 校准形成四象后验并取前二，不预设对角。同型与同时间单独取组分别约 51.8% / 49%，只作旁证。最终大小 / 单双 / 双组写入 predictions.db 的 __fuse 与 __all 记录，开奖后复核；与上游算法相互独立，可用于交叉验证，不做事后补录。';
     const stats = [
       ['共识双组', dg.pick || '—'],
       ['预估覆盖', dg.pct == null ? '--' : dg.pct + '%'],
       ['覆盖', dg.cover || '—'],
       ['走势', tr.mode || '—'],
-      ['单双 / 大小', dimText(oeM) + ' · ' + dimText(bsM)],
+      ['大小 / 单双', dimText(bsM) + ' · ' + dimText(oeM)],
       ['近 30 期', s.recentHitRate == null ? '--' : s.recentHitRate + '%'],
       ['当前连势', biStreakText(s.streak)],
       ['最高连中', (s.bestHit || 0) + ' 期'],
@@ -1663,7 +1679,8 @@
         '<span class="bi-rate" title="' + escHtml(dynTip) + '">' + (r.pairRate == null ? '—' : r.pairRate + '%') + '</span>' +
         '<span class="bi-h10">' + (r.hit10 == null ? '—' : r.hit10 + '/10') + '</span>' +
         '<span>' + st + '</span>' +
-        '<span class="bi-pair">' + escHtml(r.next && r.next.pair ? r.next.pair : '—') + '</span>' +
+        '<span class="bi-pair"><b>' + escHtml(r.next && r.next.pair ? r.next.pair : '—') + '</b>' +
+        (r.next ? '<em>大小 ' + escHtml(r.next.bs) + ' · 单双 ' + escHtml(r.next.oe) + '</em>' : '') + '</span>' +
         '</div>';
     }).join('');
   }
