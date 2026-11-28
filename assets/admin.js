@@ -799,7 +799,7 @@
       const body = $('#biSchemeBody');
       const schemes = d.schemes || [];
       if (!schemes.length) {
-        body.innerHTML = '<tr><td colspan="10" class="empty-row">暂无方案评估数据</td></tr>';
+        body.innerHTML = '<tr><td colspan="12" class="empty-row">暂无方案评估数据</td></tr>';
       } else {
         body.innerHTML = schemes.map((r, i) => {
           const nx = r.next || {};
@@ -817,6 +817,8 @@
             '<td class="num muted">' + (r.bsRate == null ? '—' : r.bsRate + '%') + '</td>' +
             '<td class="num">' + (r.hit10 == null ? '—' : r.hit10 + '/10') + '</td>' +
             '<td>' + biStreak(r.streak) + '</td>' +
+            '<td class="mono">' + (nx.bs ? esc(nx.bs) : '—') + '</td>' +
+            '<td class="mono">' + (nx.oe ? esc(nx.oe) : '—') + '</td>' +
             '<td class="mono">' + (nx.pair ? esc(nx.pair) : '—') + '</td>' +
             '</tr>';
         }).join('');
@@ -827,17 +829,21 @@
       if (!recs.length) {
         rbody.innerHTML = '<tr><td colspan="8" class="empty-row">暂无内置共识记录</td></tr>';
       } else {
-        rbody.innerHTML = recs.map((r) => {
-          const badge = r.settled
-            ? (r.hit ? '<span class="badge b-green">中</span>' : '<span class="badge b-red">错</span>')
+        const mkCell = (x) => {
+          if (!x || !x.pick) return '<td class="mono muted">—</td>';
+          const badge = x.settled
+            ? (x.hit ? '<span class="badge b-green">中</span>' : '<span class="badge b-red">错</span>')
             : '<span class="badge b-amber">待</span>';
+          return '<td class="mono"><b>' + esc(x.pick) + '</b>' +
+            ' <em class="muted">' + (x.pct == null ? '—' : x.pct + '%') + '</em> ' + badge + '</td>';
+        };
+        rbody.innerHTML = recs.map((r) => {
+          const m = r.markets || {};
           return '<tr>' +
             '<td class="mono">' + esc(r.issue) + '</td>' +
-            '<td class="mono"><b>' + esc(r.pick || '—') + '</b></td>' +
-            '<td class="num muted">' + (r.pct == null ? '—' : r.pct + '%') + '</td>' +
+            mkCell(m.bs) + mkCell(m.oe) + mkCell(m.dg) +
             '<td class="num">' + (r.sum == null ? '—' : r.sum) + '</td>' +
             '<td class="mono">' + esc(r.actual || '—') + '</td>' +
-            '<td>' + badge + '</td>' +
             '<td>' + (r.backtest ? '<span class="badge b-gray">回测</span>' : '<span class="badge b-blue">实盘</span>') + '</td>' +
             '<td class="mono muted">' + (r.settledAt ? fmtDT(r.settledAt) : '—') + '</td>' +
             '</tr>';
