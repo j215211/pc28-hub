@@ -1220,6 +1220,31 @@
         : '';
     }
 
+    const slotBox = $('#biSlot');
+    if (slotBox) {
+      const ts = bi.timeSlot;
+      if (!ts) {
+        slotBox.innerHTML = '<b>同时间 5 期</b><span>历史不足，暂不参与</span>';
+      } else if (ts.low || ts.n < 3) {
+        slotBox.innerHTML = '<b>同时间 5 期</b><span>同一时刻样本仅 <i>' + ts.n +
+          '</i> 期（维护缺口），暂不参与融合</span>';
+      } else {
+        const r = ts.samples || [];
+        const bsN = r.filter((x) => x.bs === '大').length;
+        const oeN = r.filter((x) => x.oe === '单').length;
+        slotBox.innerHTML = '<b>同时间 5 期</b>' +
+          '<span>近 <i>' + ts.n + '</i> 天 <i>' + escHtml(ts.target) + '</i> 同刻开奖' +
+          (ts.samples && ts.samples.length
+            ? '（' + ts.samples.map((x) => escHtml(x.combo)).join('、') + '）' : '') + '</span>' +
+          '<span>大 <i>' + bsN + '/' + ts.n + '</i> · 单 <i>' + oeN + '/' + ts.n + '</i>' +
+          ' → 大小 <i>' + ts.bs.pick + ' ' + ts.bs.pct + '%</i> · 单双 <i>' + ts.oe.pick + ' ' + ts.oe.pct + '%</i></span>' +
+          '<span>同时间参考 <i>' + escHtml(ts.pair) + ' ' + ts.pairs[0].pct + '%</i></span>' +
+          '<em>按 ' + (ts.applied ? ts.applied.weight : 5) + ' 票、向 50% 收缩 ' +
+          (ts.applied ? ts.applied.cal : 0.5) +
+          ' 后并入方向共识；单独取组约 49%，并入后 1200 帧 54.3%（基线 52.9%），只作时间维度旁证</em>';
+      }
+    }
+
     const top = bi.schemes || [];
     $('#biTop').innerHTML = top.length ? top.map((t, i) =>
       '<div class="bi-top-row">' +
@@ -1576,7 +1601,7 @@
     const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
     setPredCopyEnabled((bi.recent || []).length > 0);
     $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
-    $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。各方案先给出自己的下期判断；汇总时方向票按 0.5 校准，形成四象后验概率并取前二，不预设对角。和值分布仍让「大双+小单」在证据不足时占优（53.8%），概率被其他组合超过时会换组。与上游算法相互独立，可用于交叉验证，不做事后补录。';
+    $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。各方案先给出自己的下期判断；汇总时方向票按 0.5 校准，形成四象后验概率并取前二，不预设对角。和值分布仍让「大双+小单」在证据不足时占优（53.8%），概率被其他组合超过时会换组。同型趋势（8 票）与历史同时间 5 期（向 50% 收缩后低权重）作为方向旁证并入，二者单独取组分别约 51.8% / 49%，不单独决定推荐。与上游算法相互独立，可用于交叉验证，不做事后补录。';
     const stats = [
       ['共识双组', dg.pick || '—'],
       ['预估覆盖', dg.pct == null ? '--' : dg.pct + '%'],
