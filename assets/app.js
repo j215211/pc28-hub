@@ -889,12 +889,14 @@
     lv.textContent = noReady ? '待发布' : c.level === 'high' ? '高一致' : c.level === 'mid' ? '一般' : '分歧';
 
     const pool = c.pool || 0;
+    const poolLabel = c.scope === 'all' ? '全部 ' + pool + ' 个算法' : 'Top ' + pool + ' 个算法';
+    if ($('#fpPoolLabel')) $('#fpPoolLabel').textContent = c.scope === 'all' ? '宽池共识' : 'TOP 10 共识';
     if (noReady) {
       $('#fpPickSub').textContent = '站点尚未发布第 ' + (mk.targetIssue || d.targetIssue || '——') + ' 期预测，通常在开奖前 1–2 分钟更新';
     } else if (low) {
-      $('#fpPickSub').textContent = 'Top ' + pool + ' 算法' + labels[0] + ' ' + (counts[0] || 0) + ' · ' + labels[1] + ' ' + (counts[1] || 0) + '，未形成一致，建议观望';
+      $('#fpPickSub').textContent = poolLabel + '：' + labels[0] + ' ' + (counts[0] || 0) + ' · ' + labels[1] + ' ' + (counts[1] || 0) + '，未形成一致，建议观望';
     } else {
-      $('#fpPickSub').textContent = 'Top ' + pool + ' 算法中 ' + Math.max(counts[0] || 0, counts[1] || 0) + ' 个下期看「' + c.pick + '」';
+      $('#fpPickSub').textContent = poolLabel + '中 ' + Math.max(counts[0] || 0, counts[1] || 0) + ' 个下期看「' + c.pick + '」';
     }
     $('#fpLabelA').textContent = labels[0];
     $('#fpLabelB').textContent = labels[1];

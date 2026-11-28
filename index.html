@@ -186,7 +186,7 @@
     <div class="fp-grid">
       <article class="fp-hero" id="fpHero">
         <div class="fp-hero-top">
-          <span class="fp-hero-label">TOP 10 共识</span>
+          <span class="fp-hero-label" id="fpPoolLabel">算法共识</span>
           <span class="fp-level" id="fpLevel">—</span>
         </div>
         <div class="fp-pick" id="fpPick">—</div>
@@ -474,7 +474,7 @@
         </tbody>
       </table>
     </div>
-    <p class="fp-note">评分口径：近 10 期实测 50% + 近 20 期实测 30% + 站内正确率 20%，连中/连错微调；单双与大小分别独立评分与共识，各取评分 Top 10（样本 ≥10）按评分加权。仅统计可与本地开奖数据复核的节点。</p>
+    <p class="fp-note">评分口径：近 10 期实测 50% + 近 20 期实测 30% + 站内正确率 20%，连中/连错微调；单双与大小分别独立评分与共识。单双个体优势很薄，共识用全部已发布算法（样本 ≥10）宽池加权，避免 Top10 筛选放大噪声；大小保留评分 Top 10。仅统计可与本地开奖数据复核的节点。</p>
   </section>
 
   <!-- 开奖明细 -->
@@ -611,6 +611,6 @@
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=34"></script>
+<script src="assets/app.js?v=35"></script>
 </body>
 </html>
