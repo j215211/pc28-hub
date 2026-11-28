@@ -1119,7 +1119,7 @@
     }).join('') : '<span class="dg-hist-empty">首期记录将在站点发布后生成</span>';
   }
 
-  /* ---------------- 内置方案 ---------------- */
+  /* ---------------- 内置共识 ---------------- */
   function biSetStatus(kind, text) {
     const el = $('#biStatus');
     if (!el) return;
@@ -1148,7 +1148,7 @@
     const dg = c.dg || {};
     const s = bi.summary || {};
     const ready = !!dg.pick;
-    biSetStatus('ok', '评分已更新');
+    biSetStatus('ok', '共识已更新');
     $('#biIssue').textContent = bi.targetIssue || '——';
     const lv = $('#biLevel');
     lv.className = 'fp-level ' + (ready ? (dg.level || 'low') : 'low');
@@ -1202,7 +1202,7 @@
       ['近 30 期', s.recentHitRate == null ? '—' : s.recentHitRate + '%'],
       ['当前连势', biStreakText(s.streak)],
       ['最高连中', (s.bestHit || 0) + ' 期'],
-      ['聚合方案', (dg.pool == null ? (bi.pool || []).length : dg.pool) + ' 种'],
+      ['证据路数', ((bi.matchers || []).length || 4) + ' 路'],
     ].map(([k, v, tip]) => '<div class="bi-stat"' + (tip ? ' title="' + escHtml(tip) + '"' : '') +
       '><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
 
@@ -1218,7 +1218,7 @@
           '<span>→ 大小 <i>' + pat.bs.pick + ' ' + pat.bs.pct + '%</i> · 单双 <i>' + pat.oe.pick + ' ' + pat.oe.pct + '%</i>' +
           ' · 同型参考 <i>' + pat.pair + ' ' + pat.coverage + '%</i></span>' +
           '<em>按 ' + (dg.edge && dg.edge.patternWeight != null ? dg.edge.patternWeight : 8) +
-          ' 票并入方向共识；同型双组独立回测 51.8% < 对角 53%，强倾斜历史上偏回摆，仅作旁证</em>';
+          ' 票并入方向共识；同型单独取组 1800 期 52.6%，与对角持平，只作形态旁证</em>';
       } else {
         patBox.innerHTML = '<b>同型趋势</b><span>历史样本不足（需 ≥80 期），暂不参与</span>';
       }
@@ -1232,7 +1232,7 @@
           cells.map((x) => '<span>' + x.key + ' <i>' + x.pct + '%</i></span>').join('') +
           '<span>→ 前二 <i>' + escHtml((dg.pick || '—') + ' ' + (dg.pct == null ? '—' : dg.pct + '%')) + '</i></span>' +
           '<em>方向票按 0.5 校准后取概率前二，对角不是回退项：概率被其他组合超过时自动换组。' +
-          '1200 帧：本口径 52.9%、换组 41%、换组命中 52.5%</em>'
+          '1800 帧 walk-forward：四路融合 53.0%，与恒对角 53.0% 持平（证据弱时几乎不换组）</em>'
         : '';
     }
 
@@ -1257,54 +1257,90 @@
           '<span>同时间参考 <i>' + escHtml(ts.pair) + ' ' + ts.pairs[0].pct + '%</i></span>' +
           '<em>按 ' + (ts.applied ? ts.applied.weight : 5) + ' 票、向 50% 收缩 ' +
           (ts.applied ? ts.applied.cal : 0.5) +
-          ' 后并入方向共识；单独取组约 49%，并入后 1200 帧 54.3%（基线 52.9%），只作时间维度旁证</em>';
+          ' 后并入方向共识；单独取组约 49%，低于对角，只作时间维度旁证</em>';
+      }
+    }
+
+    const sumBox = $('#biSum');
+    if (sumBox) {
+      const sm = bi.sum;
+      if (!sm) {
+        sumBox.innerHTML = '<b>和值后继</b><span>历史样本不足（需 ≥120 期），暂不参与</span>';
+      } else {
+        const rc = sm.recent || [];
+        sumBox.innerHTML = '<b>和值后继</b>' +
+          '<span>本期和值 <i>' + sm.sum + '</i> → 历史同和值 <i>' + sm.n + '</i> 次' +
+          (sm.low ? '（样本偏少，半权参与）' : '') + '</span>' +
+          '<span>后继分布 大单 <i>' + sm.counts['大单'] + '</i> · 大双 <i>' + sm.counts['大双'] +
+          '</i> · 小单 <i>' + sm.counts['小单'] + '</i> · 小双 <i>' + sm.counts['小双'] + '</i></span>' +
+          '<span>→ 大小 <i>' + sm.bs.pick + ' ' + sm.bs.pct + '%</i> · 单双 <i>' + sm.oe.pick + ' ' + sm.oe.pct + '%</i>' +
+          ' · 同和值参考 <i>' + escHtml(sm.pair) + ' ' + sm.coverage + '%</i></span>' +
+          (rc.length ? '<em>最近同和值 → 下期：' + rc.slice(0, 4).map((x) =>
+            escHtml(x.prev) + '→' + escHtml(x.issue) + ' ' + escHtml(x.combo)).join(' · ') + '</em>' : '') +
+          '<em>按 8 票并入方向共识；1800 期单独取组 52.9%，与对角持平</em>';
+      }
+    }
+
+    const simBox = $('#biSim');
+    if (simBox) {
+      const si = bi.sim;
+      if (!si) {
+        simBox.innerHTML = '<b>相似段</b><span>历史样本不足（需 ≥160 期），暂不参与</span>';
+      } else {
+        const ms = si.matches || [];
+        simBox.innerHTML = '<b>相似段</b>' +
+          '<span>近 <i>' + si.win + '</i> 期和值序列 → 历史最相似 <i>' + si.topk + '</i> 段，各取后 <i>' + si.follow + '</i> 期' +
+          (si.low ? '（匹配段偏少，半权参与）' : '') + '</span>' +
+          '<span>四象加权 大单 <i>' + si.counts['大单'] + '</i> · 大双 <i>' + si.counts['大双'] +
+          '</i> · 小单 <i>' + si.counts['小单'] + '</i> · 小双 <i>' + si.counts['小双'] + '</i></span>' +
+          '<span>→ 大小 <i>' + si.bs.pick + ' ' + si.bs.pct + '%</i> · 单双 <i>' + si.oe.pick + ' ' + si.oe.pct + '%</i>' +
+          ' · 相似段参考 <i>' + escHtml(si.pair) + ' ' + si.coverage + '%</i></span>' +
+          (ms.length ? '<em>最相似 3 段：' + ms.slice(0, 3).map((m) =>
+            escHtml(m.at) + '（均差 ' + m.avg + '）→ ' + (m.next || []).map((x) => escHtml(x.combo)).join('、')).join(' · ') + '</em>' : '') +
+          '<em>按 8 票并入方向共识；1800 期单独取组 52.8%，与对角持平</em>';
       }
     }
 
     const fuseBox = $('#biFusion');
     if (fuseBox) {
       const f = bi.fusion;
-      const conf = (m, up) => {
+      // 各路证据的「选中方向 + 该方向概率」；prob 为 0..1，取两侧较大值
+      const side = (m, up) => {
         if (!m || m.prob == null || !m.pick) return '—';
-        const c = m.pick === up ? m.prob : 100 - m.prob;
+        const c = (m.pick === up ? m.prob : 1 - m.prob) * 100;
         return escHtml(m.pick + ' ' + (Math.round(c * 10) / 10) + '%');
       };
-      if (!f || !f.weights || !f.dg || !f.dg.pick) {
-        fuseBox.innerHTML = '<b>综合动态融合</b><span>等待方向票与四象后验…</span>';
+      const w = (f && f.weights) || {};
+      const has = (k) => !!(f && f.oe && f.oe[k]);
+      if (!f || !f.dg || !f.dg.pick) {
+        fuseBox.innerHTML = '<b>综合动态融合</b><span>等待方向证据与四象后验…</span>';
       } else {
-        const src = (m, up) => (m ? conf(m, up) : '—');
+        const row = (label, key, weight, extra) => '<span>' + label + ' ' +
+          (has(key) ? side(f.oe[key], '单') + ' / ' + side(f.bs[key], '大') : '—') +
+          '（' + (weight || 0) + ' 票' + (extra || '') + '）</span>';
         fuseBox.innerHTML = '<b>综合动态融合</b>' +
-          '<span>28 方案 ' + src(f.oe.pool, '单') + ' / ' + src(f.bs.pool, '大') +
-          '（' + f.weights.pool + ' 票）</span>' +
-          '<span>同型趋势 ' + (f.weights.pattern ? src(f.oe.pattern, '单') + ' / ' + src(f.bs.pattern, '大') : '—') +
-          '（' + (f.weights.pattern || 0) + ' 票）</span>' +
-          '<span>同时间 5 期 ' + (f.weights.slot ? src(f.oe.slot, '单') + ' / ' + src(f.bs.slot, '大') : '—') +
-          '（' + (f.weights.slot || 0) + ' 票，收缩 0.5）</span>' +
-          '<span>→ 大小 <i>' + conf(f.bs, '大') + '</i> · 单双 <i>' + conf(f.oe, '单') + '</i>' +
+          row('同型趋势', 'pattern', w.pattern) +
+          row('同时间 5 期', 'slot', w.slot, '，收缩 0.5') +
+          row('和值后继', 'sum', w.sum) +
+          row('相似段', 'sim', w.sim) +
+          '<span>→ 大小 <i>' + f.bs.pick + ' ' + f.bs.pct + '%</i> · 单双 <i>' + f.oe.pick + ' ' + f.oe.pct + '%</i>' +
           ' · 双组 <i>' + escHtml((f.dg.pick || '—') + ' ' + (f.dg.pct == null ? '—' : f.dg.pct + '%')) + '</i></span>' +
-          '<em>三路每期按最新票型重算，方向按 ' + f.cal + ' 校准后取四象后验前二；最终 oe / bs / dg 写入 predictions.db（__fuse 与 __all），开奖后自动复核</em>';
+          '<em>四路每期按最新数据重算（中性底 8 票 50%），方向按 ' + f.cal + ' 校准后取四象后验前二；最终 oe / bs / dg 写入 predictions.db（__fuse 与 __all），开奖后自动复核</em>';
       }
     }
 
-    const top = bi.schemes || [];
-    $('#biTop').innerHTML = top.length ? top.map((t, i) =>
-      '<div class="bi-top-row">' +
-      '<span class="bi-rank">0' + (i + 1) + '</span>' +
-      '<div class="bi-top-main"><b>' + escHtml(t.name) + '</b>' +
-      '<span>双组命中 ' + (t.pairRate == null ? '—' : t.pairRate + '%') + ' · 评分 ' + (t.score == null ? '—' : t.score) + '</span></div>' +
-      '<span class="bi-next"><b>' + escHtml(t.next && t.next.pair ? t.next.pair : '—') + '</b>' +
-      (t.next ? '<em>大小 ' + escHtml(t.next.bs) + ' · 单双 ' + escHtml(t.next.oe) + '</em>' : '') + '</span>' +
-      '</div>').join('') : '<div class="bi-empty">暂无方案数据</div>';
-
     const hist = bi.recent || [];
     $('#biHistNote').textContent = '开奖后复核' + (s.total ? ' · 已复核 ' + s.total + ' 期' : '');
-    $('#biHist').innerHTML = hist.length ? hist.slice(0, 10).map((h) => {
+    $('#biHist').innerHTML = hist.length ? hist.slice(0, 12).map((h) => {
+      const mk = h.markets || {};
+      const bs = (mk.bs || {}).pick || '—';
+      const oe = (mk.oe || {}).pick || '—';
       const cls = h.settled ? (h.hit ? 'hit' : 'miss') : 'wait';
       const mark = h.settled ? (h.hit ? '✓' : '✗') : '待';
-      const title = h.issue + ' 期 · ' + h.pick +
+      const title = h.issue + ' 期 · 双组 ' + (h.pick || '—') + ' · 大小 ' + bs + ' · 单双 ' + oe +
         (h.settled ? ' · 开奖 ' + (h.actual || '') + '（和 ' + h.sum + '）' : ' · 待开奖');
       return '<span class="dg-hist-chip ' + cls + '" title="' + escHtml(title) + '">' +
-        '<i>' + String(h.issue).slice(-3) + '</i><b>' + escHtml(h.pick || '—') + '</b><em>' + mark + '</em></span>';
+        '<i>' + String(h.issue).slice(-3) + '</i><b>' + escHtml((h.pick || '—') + ' ' + bs + '/' + oe) + '</b><em>' + mark + '</em></span>';
     }).join('') : '<span class="dg-hist-empty">首期共识将在开奖后复核</span>';
 
     renderProjection(bi.projection);
@@ -1316,12 +1352,12 @@
     b.loading = true;
     if (!b.data) biSetStatus('loading', '正在计算…');
     try {
-      const d = await api({ action: 'builtin', limit: 12 });
+      const d = await api({ action: 'builtin', limit: 30 });
       renderBuiltin(d);
       return d;
     } catch (e) {
       biSetStatus('err', '计算失败');
-      if (!silent) toast('内置方案加载失败：' + e.message, 'error');
+      if (!silent) toast('内置共识加载失败：' + e.message, 'error');
       return null;
     } finally {
       b.loading = false;
@@ -1533,10 +1569,13 @@
       const bi = state.builtin.data;
       if (!bi || !(bi.recent || []).length) return '';
       return (bi.recent || []).slice(0, n).map((h) => {
+        const mk = h.markets || {};
+        const bs = (mk.bs || {}).pick || '—';
+        const oe = (mk.oe || {}).pick || '—';
         const res = h.settled
           ? '和值' + h.sum + ' ' + (h.actual || '') + '  ' + (h.hit ? '中' : '错')
           : '等待开奖';
-        return h.issue + '期   内置 ' + (h.pick || '—') + '   ' + res;
+        return h.issue + '期   大小 ' + bs + '   单双 ' + oe + '   双组 ' + (h.pick || '—') + '   ' + res;
       }).join('\n');
     }
     const d = state.pred.data;
@@ -1630,26 +1669,31 @@
     const bi = state.builtin.data;
     if (!bi) {
       $('#predStats').innerHTML = '';
-      $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期 双组 · 大小 / 单双</span>';
-      $('#predList').innerHTML = '<div class="pred-empty">正在计算内置方案…</div>';
+      $('#predListHead').innerHTML = '<span>期号</span><span>双组</span><span>大小</span><span>单双</span><span>开奖</span><span>结果</span>';
+      $('#predList').innerHTML = '<div class="pred-empty">正在计算内置共识…</div>';
       if (!state.builtin.loading) loadBuiltin(true).then(() => { if (state.pred.market === 'bi') renderBuiltinModal(); });
       return;
     }
     const s = bi.summary || {};
-    const dg = (bi.consensus || {}).dg || {};
+    const c = bi.consensus || {};
+    const dg = c.dg || {};
     const tr = bi.trend || {};
-    const oeM = (bi.consensus || {}).oe || {};
-    const bsM = (bi.consensus || {}).bs || {};
-    const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
+    const oeM = c.oe || {};
+    const bsM = c.bs || {};
+    const fz = bi.fusion || {};
+    const dimText = (m, f) => {
+      const src = (f && f.pick) ? f : m;
+      return src && src.pick ? src.pick + ' ' + (src.pct == null ? '—' : src.pct + '%') : '—';
+    };
     setPredCopyEnabled((bi.recent || []).length > 0);
-    $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期 双组 · 大小 / 单双</span>';
-    $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。各方案先给出自己的下期判断；综合动态融合以 28 方案等权票为底，同型趋势按 8 票、历史同时间 5 期按 5 票（向 50% 收缩 0.5）并入方向，再按 0.5 校准形成四象后验并取前二，不预设对角。同型与同时间单独取组分别约 51.8% / 49%，只作旁证。最终大小 / 单双 / 双组写入 predictions.db 的 __fuse 与 __all 记录，开奖后复核；与上游算法相互独立，可用于交叉验证，不做事后补录。';
+    $('#predListHead').innerHTML = '<span>期号</span><span>双组</span><span>大小</span><span>单双</span><span>开奖</span><span>结果</span>';
+    $('#predNote').textContent = '内置共识只读取本地开奖记录，由四路历史匹配（同型趋势 / 同时间 5 期 / 和值后继 / 相似段）共同给出方向，按 0.5 校准形成四象后验并取前二，不预设对角。这里只保留本站逐期赛前快照与开奖后复核：大小 / 单双 / 双组分别判定，不记录三方算法，不做事后补录。';
     const stats = [
       ['共识双组', dg.pick || '—'],
       ['预估覆盖', dg.pct == null ? '--' : dg.pct + '%'],
       ['覆盖', dg.cover || '—'],
       ['走势', tr.mode || '—'],
-      ['大小 / 单双', dimText(bsM) + ' · ' + dimText(oeM)],
+      ['大小 / 单双', dimText(bsM, fz.bs) + ' · ' + dimText(oeM, fz.oe)],
       ['近 30 期', s.recentHitRate == null ? '--' : s.recentHitRate + '%'],
       ['当前连势', biStreakText(s.streak)],
       ['最高连中', (s.bestHit || 0) + ' 期'],
@@ -1659,29 +1703,34 @@
     $('#predStats').innerHTML = stats.map(([k, v]) =>
       '<div class="ps"><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
 
-    const all = bi.all || [];
-    if (!all.length) {
-      $('#predList').innerHTML = '<div class="pred-empty">暂无内置方案数据</div>';
+    const hist = bi.recent || [];
+    if (!hist.length) {
+      $('#predList').innerHTML = '<div class="pred-empty">暂无内置共识记录，下期开奖后开始复核</div>';
       return;
     }
-    $('#predList').innerHTML = all.map((r, i) => {
-      const dim = r.focus === 'oe' ? '单双' : r.focus === 'bs' ? '大小' : '自动';
-      const dynTip = '动态评分 ' + (r.dynScore == null ? '—' : r.dynScore) +
-        ' · 近期单双 ' + (r.accOe == null ? '—' : r.accOe + '%') +
-        ' / 大小 ' + (r.accBs == null ? '—' : r.accBs + '%') +
-        ' / 双组 ' + (r.accPair == null ? '—' : r.accPair + '%');
-      const st = r.streak && r.streak.len
-        ? '<span class="bi-chip ' + (r.streak.dir === 'hit' ? 'hit' : 'miss') + '">' +
-          (r.streak.dir === 'hit' ? '连中 ' : '连错 ') + r.streak.len + '</span>'
-        : '<span class="bi-chip">—</span>';
-      return '<div class="pred-row bi-row">' +
-        '<span class="bi-name"><b>' + escHtml(r.name) + '</b><i>0' + (i + 1) + '</i></span>' +
-        '<span class="bi-dim">' + escHtml(dim) + '</span>' +
-        '<span class="bi-rate" title="' + escHtml(dynTip) + '">' + (r.pairRate == null ? '—' : r.pairRate + '%') + '</span>' +
-        '<span class="bi-h10">' + (r.hit10 == null ? '—' : r.hit10 + '/10') + '</span>' +
-        '<span>' + st + '</span>' +
-        '<span class="bi-pair"><b>' + escHtml(r.next && r.next.pair ? r.next.pair : '—') + '</b>' +
-        (r.next ? '<em>大小 ' + escHtml(r.next.bs) + ' · 单双 ' + escHtml(r.next.oe) + '</em>' : '') + '</span>' +
+    const cell = (m) => {
+      if (!m || !m.pick) return '<span class="bi-cell is-wait">—</span>';
+      const badge = m.settled
+        ? (m.hit ? '<em class="hit">✓</em>' : '<em class="miss">✗</em>')
+        : '<em class="wait">待</em>';
+      return '<span class="bi-cell"><b>' + escHtml(m.pick) + '</b>' +
+        (m.pct == null ? '' : '<i>' + escHtml(String(m.pct)) + '%</i>') + badge + '</span>';
+    };
+    $('#predList').innerHTML = hist.map((h) => {
+      const mk = h.markets || {};
+      const res = h.settled
+        ? (h.hit ? '<span class="badge-hit">中</span>' : '<span class="badge-miss">错</span>')
+        : '<span class="badge-wait">待开奖</span>';
+      const act = h.settled
+        ? escHtml(h.actual || '—') + (h.sum == null ? '' : ' <i>' + h.sum + '</i>')
+        : '—';
+      return '<div class="pred-row bi-ledger-row">' +
+        '<span class="bi-issue">' + escHtml(h.issue) + '</span>' +
+        '<span class="bi-dg">' + cell(mk.dg) + '</span>' +
+        '<span class="bi-bs">' + cell(mk.bs) + '</span>' +
+        '<span class="bi-oe">' + cell(mk.oe) + '</span>' +
+        '<span class="bi-act">' + act + '</span>' +
+        '<span class="bi-res">' + res + '</span>' +
         '</div>';
     }).join('');
   }

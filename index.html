@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=31">
+<link rel="stylesheet" href="assets/app.css?v=32">
 </head>
 <body>
 
@@ -272,18 +272,18 @@
     </div>
   </section>
 
-  <!-- 内置方案：28 种本地规则的双组共识 -->
+  <!-- 内置共识：四路历史匹配的可解释融合 -->
   <section class="panel bi-panel" id="biPanel">
     <div class="panel-bracket"></div>
     <header class="panel-head bi-head">
       <div>
-        <h2>内置方案 <span class="dg-tag">LOCAL</span></h2>
-        <p class="sub" id="biSub">综合动态融合 · 28 方案 + 同型趋势 + 同时间 5 期 · 四象后验取前二 · 结果写库</p>
+        <h2>内置共识 <span class="dg-tag">LOCAL</span></h2>
+        <p class="sub" id="biSub">综合动态融合 · 同型趋势 + 同时间 5 期 + 和值后继 + 相似段 · 四象后验取前二 · 结果写库</p>
       </div>
       <div class="bi-head-side">
         <span class="fp-target">下期 <b id="biIssue">——</b></span>
         <span class="fp-status is-loading" id="biStatus"><i class="dot"></i>同步中…</span>
-        <button class="fp-log" id="biOpenBtn" type="button">全部方案</button>
+        <button class="fp-log" id="biOpenBtn" type="button">历史记录</button>
       </div>
     </header>
     <div class="bi-body">
@@ -299,21 +299,19 @@
           <span class="bi-dim-tile is-wait"><i>大小</i><b>—</b></span>
           <span class="bi-dim-tile is-wait"><i>单双</i><b>—</b></span>
         </div>
-        <div class="bi-compare" id="biCompare">等待内置方案计算…</div>
+        <div class="bi-compare" id="biCompare">等待内置共识计算…</div>
         <div class="bi-stats" id="biStats"></div>
         <div class="bi-pattern" id="biPattern"></div>
         <div class="bi-pattern" id="biCells"></div>
         <div class="bi-pattern" id="biSlot"></div>
+        <div class="bi-pattern" id="biSum"></div>
+        <div class="bi-pattern" id="biSim"></div>
         <div class="bi-pattern" id="biFusion"></div>
-        <p class="dg-disclaimer">内置方案只读取本地开奖记录。综合动态融合每期按最新票型重算：28 个方案等权票为底，同型趋势按 8 票、历史同时间 5 期（近 5 天同一时刻 ±15 分钟）按 5 票并向 50% 收缩 0.5 后并入方向；方向概率再按 0.5 校准形成四象后验并取前二，对角不是固定回退。和值分布仍让「大双+小单」在证据不足时占优（53.8%）。同型趋势单独取组约 51.8%，同时间 5 期单独约 49%，二者只作旁证；三路融合后 1200 帧 54.3%（基线 52.9%）、换组 15.9%。最终大小 / 单双 / 双组写入 predictions.db 的 __fuse 与 __all 记录，开奖后自动复核。与上游算法独立，可对照参考。</p>
+        <p class="dg-disclaimer">内置共识只读取本地开奖记录，由四路历史匹配共同给出下期方向：同型趋势（近 5/4/3 期大小、单双、四象序列找历史同型）、同时间（近 5 天同一时刻 ±15 分钟）、和值后继（本期和值 → 历史同和值的下一期）、相似段（最近 30 期和值序列 → 历史最相似的 10 段 → 其后 3 期分布）。四路按票数并入方向共识，方向概率再按 0.5 校准形成四象后验并取前二，对角不是固定回退；和值分布仍让「大双+小单」在证据不足时占优（53.8%）。本地 1800 期 walk-forward：四路融合 53.0%，与恒对角 53.0% 持平（证据弱时几乎不换组），各路单独 52.6–52.9%，因此权重保持温和、不制造高置信。最终大小 / 单双 / 双组写入 predictions.db 的 __fuse 与 __all 记录，开奖后自动复核；与上游算法独立，可对照参考。</p>
       </article>
       <div class="bi-side">
         <div class="bi-block">
-          <div class="dg-block-head"><span>Top 3 方案</span><span class="dg-mini">按动态评分</span></div>
-          <div class="bi-top" id="biTop"><div class="bi-empty">加载中…</div></div>
-        </div>
-        <div class="bi-block">
-          <div class="dg-block-head"><span>近期共识</span><span class="dg-mini" id="biHistNote">开奖后复核</span></div>
+          <div class="dg-block-head"><span>历史共识</span><span class="dg-mini" id="biHistNote">开奖后复核</span></div>
           <div class="dg-hist bi-hist" id="biHist"><span class="dg-hist-empty">暂无记录</span></div>
         </div>
       </div>
@@ -645,6 +643,6 @@
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=44"></script>
+<script src="assets/app.js?v=45"></script>
 </body>
 </html>

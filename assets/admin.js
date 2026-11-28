@@ -13,7 +13,7 @@
     users: { title: '用户管理', tag: 'USERS' },
     codes: { title: '授权码', tag: 'INVITE CODES' },
     logs: { title: '预测日志', tag: 'PREDICTION LEDGER' },
-    builtin: { title: '内置方案', tag: 'LOCAL SCHEMES' },
+    builtin: { title: '内置共识', tag: 'LOCAL MATCHERS' },
     mail: { title: '邮件提醒', tag: 'MAIL ALERTS' },
     settings: { title: '平台设置', tag: 'PLATFORM SETTINGS' },
     sync: { title: '数据同步', tag: 'DATA PIPELINE' },
@@ -41,7 +41,7 @@
     'sync.recent': '手动同步',
     'sync.backfill': '历史回补',
     'predictions.clear': '清空预测记录',
-    'builtin.clear': '清空内置方案记录',
+    'builtin.clear': '清空内置共识记录',
     'predictions.export': '导出预测记录',
     'formulas.refresh': '刷新算法数据',
     'mail.alert': '连错邮件提醒',
@@ -758,14 +758,7 @@
     }
   }
 
-  /* ---------------- 内置方案 ---------------- */
-  const BI_DIM = { oe: '单双', bs: '大小', auto: '自动' };
-
-  function biStreak(st) {
-    if (!st || !st.dir || !st.len) return '<span class="muted">—</span>';
-    return '<span class="badge ' + (st.dir === 'hit' ? 'b-green' : 'b-red') + '">连' +
-      (st.dir === 'hit' ? '中' : '错') + ' ' + st.len + '</span>';
-  }
+  /* ---------------- 内置共识 ---------------- */
 
   async function loadBuiltin() {
     const q = state.builtin;
@@ -783,7 +776,7 @@
       $('#biBest').textContent = (s.bestHit || 0) + ' / ' + (s.bestMiss || 0);
       $('#biBestSub').textContent = '回测 ' + num(s.backtest) + ' · 实盘 ' + num(s.live);
       $('#biTargetIssue').textContent = d.targetIssue || '—';
-      $('#biPool').textContent = '方案库 ' + num(s.pool || (d.schemes || []).length) + ' 种';
+      $('#biPool').textContent = '证据 ' + num((d.matchers || []).length || 4) + ' 路';
       const trend = d.trend || {};
       const trendEl = $('#biTrend');
       if (trendEl) {
@@ -796,33 +789,53 @@
           ' · 近120延续 ' + (bs.persist == null ? '—' : bs.persist + '%');
       }
 
-      const body = $('#biSchemeBody');
-      const schemes = d.schemes || [];
-      if (!schemes.length) {
-        body.innerHTML = '<tr><td colspan="12" class="empty-row">暂无方案评估数据</td></tr>';
-      } else {
-        body.innerHTML = schemes.map((r, i) => {
-          const nx = r.next || {};
-          const tip = '动态评分 ' + (r.dynScore == null ? '—' : r.dynScore) +
-            ' · 近期单双 ' + (r.accOe == null ? '—' : r.accOe + '%') +
-            ' / 大小 ' + (r.accBs == null ? '—' : r.accBs + '%') +
-            ' / 双组 ' + (r.accPair == null ? '—' : r.accPair + '%');
-          return '<tr>' +
-            '<td class="num muted">' + (i + 1) + '</td>' +
-            '<td><div class="user-cell"><div class="u-name"><b>' + esc(r.name) + '</b><span>' + esc(r.desc || '') + '</span></div></div></td>' +
-            '<td><span class="badge b-gray">' + esc(BI_DIM[r.focus] || r.focus || '—') + '</span></td>' +
-            '<td class="num" title="' + esc(tip) + '">' + (r.score == null ? '—' : r.score) + '</td>' +
-            '<td class="num">' + (r.pairRate == null ? '—' : r.pairRate + '%') + '</td>' +
-            '<td class="num muted">' + (r.oeRate == null ? '—' : r.oeRate + '%') + '</td>' +
-            '<td class="num muted">' + (r.bsRate == null ? '—' : r.bsRate + '%') + '</td>' +
-            '<td class="num">' + (r.hit10 == null ? '—' : r.hit10 + '/10') + '</td>' +
-            '<td>' + biStreak(r.streak) + '</td>' +
-            '<td class="mono">' + (nx.bs ? esc(nx.bs) : '—') + '</td>' +
-            '<td class="mono">' + (nx.oe ? esc(nx.oe) : '—') + '</td>' +
-            '<td class="mono">' + (nx.pair ? esc(nx.pair) : '—') + '</td>' +
-            '</tr>';
-        }).join('');
+      const body = $('#biMatcherBody');
+      const pat = d.pattern || null;
+      const ts = d.timeSlot || null;
+      const sm = d.sum || null;
+      const si = d.sim || null;
+      const fz = d.fusion || {};
+      const w = fz.weights || {};
+      const lowTag = (low) => (low ? ' <span class="badge b-amber">样本少</span>' : '');
+      const dirCell = (m) => (m && m.pick
+        ? '<span class="mono"><b>' + esc(m.pick) + '</b> <em class="muted">' + (m.pct == null ? '—' : m.pct + '%') + '</em></span>'
+        : '<span class="mono muted">—</span>');
+      const mk = (name, weight, scope, sample, bsM, oeM, pair, cov, low) => '<tr>' +
+        '<td><b>' + esc(name) + '</b>' + (weight > 0 ? ' <span class="badge b-gray">' + weight + ' 票</span>' : '') + '</td>' +
+        '<td class="muted">' + esc(scope) + '</td>' +
+        '<td class="num">' + (sample == null ? '—' : num(sample)) + lowTag(low) + '</td>' +
+        '<td>' + dirCell(bsM) + '</td>' +
+        '<td>' + dirCell(oeM) + '</td>' +
+        '<td class="mono">' + (pair ? esc(pair) : '—') + '</td>' +
+        '<td class="num">' + (cov == null ? '—' : cov + '%') + '</td>' +
+        '</tr>';
+      const rows = [];
+      rows.push(mk('同型趋势', w.pattern || 0,
+        pat ? '近 ' + pat.k.bs + '/' + pat.k.oe + '/' + pat.k.combo + ' 期序列同型' : '历史不足 80 期',
+        pat ? pat.matches.bs + '/' + pat.matches.oe + '/' + pat.matches.combo : null,
+        pat && pat.bs, pat && pat.oe, pat && pat.pair, pat && pat.coverage,
+        pat && pat.low && (pat.low.oe || pat.low.bs || pat.low.combo)));
+      rows.push(mk('同时间', w.slot || 0,
+        ts ? '近 ' + ts.n + ' 天同一时刻 ±15 分钟' : '历史不足',
+        ts ? ts.n : null,
+        ts && ts.bs, ts && ts.oe, ts && ts.pair, ts && ts.pairs && ts.pairs[0] && ts.pairs[0].pct,
+        ts && ts.low));
+      rows.push(mk('和值后继', w.sum || 0,
+        sm ? '本期和值 ' + sm.sum + ' → 历史同和值后继' : '历史不足 120 期',
+        sm ? sm.n : null,
+        sm && sm.bs, sm && sm.oe, sm && sm.pair, sm && sm.coverage,
+        sm && sm.low));
+      rows.push(mk('相似段', w.sim || 0,
+        si ? '近 ' + si.win + ' 期 → 最相似 ' + si.topk + ' 段 × 后 ' + si.follow + ' 期' : '历史不足 160 期',
+        si ? si.matches.length : null,
+        si && si.bs, si && si.oe, si && si.pair, si && si.coverage,
+        si && si.low));
+      if (fz.dg && fz.dg.pick) {
+        rows.push(mk('融合输出', 0,
+          '中性底 ' + (w.base || 0) + ' 票 + 四路，校准 ' + (fz.cal == null ? 0.5 : fz.cal),
+          null, fz.bs, fz.oe, fz.dg.pick, fz.dg.pct, false).replace('<tr>', '<tr class="is-strong">'));
       }
+      body.innerHTML = rows.join('');
 
       const rbody = $('#biRecBody');
       const recs = d.records || [];
@@ -854,7 +867,7 @@
       });
       renderProjectionAdmin(d.projection);
     } catch (e) {
-      toast('内置方案加载失败：' + e.message, 'error');
+      toast('内置共识加载失败：' + e.message, 'error');
     }
   }
 
@@ -953,8 +966,8 @@
 
   async function clearBuiltinLogs() {
     const ok = await askConfirm({
-      title: '清空内置方案记录',
-      msg: '将删除内置方案与聚合共识的全部历史记录，下次刷新会重新写入最近 30 期回测。操作不可恢复。',
+      title: '清空内置共识记录',
+      msg: '将删除内置共识的全部历史记录（大小 / 单双 / 双组），下次刷新会重新写入最近 30 期回测。操作不可恢复。',
       okText: '清空',
       word: 'CLEAR',
     });
@@ -1551,15 +1564,6 @@
     $('#logRefresh').addEventListener('click', loadLogs);
     $('#biRefresh').addEventListener('click', loadBuiltin);
     $('#biClearBtn').addEventListener('click', clearBuiltinLogs);
-    if ($('#biSchemeToggle')) {
-      $('#biSchemeToggle').addEventListener('click', () => {
-        const card = $('#biSchemeCard');
-        const collapsed = card.classList.toggle('is-collapsed');
-        const btn = $('#biSchemeToggle');
-        btn.textContent = collapsed ? '展开' : '收起';
-        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-      });
-    }
     $('#pjRefresh').addEventListener('click', loadBuiltin);
     $('#pjClearBtn').addEventListener('click', clearProjectionLogs);
     $('#pjBody').addEventListener('click', (e) => {

@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/auth.css?v=2">
-<link rel="stylesheet" href="assets/admin.css?v=6">
+<link rel="stylesheet" href="assets/admin.css?v=7">
 </head>
 <body class="admin-body">
 
@@ -58,7 +58,7 @@
       </button>
       <button type="button" data-tab="builtin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/><path d="M10 10h4v4h-4z"/></svg>
-        内置方案
+        内置共识
       </button>
 
       <div class="nav-label">平台</div>
@@ -388,7 +388,7 @@
         </article>
       </section>
 
-      <!-- 内置方案 -->
+      <!-- 内置共识 -->
       <section class="tab-panel" data-panel="builtin">
         <div class="grid-4">
           <article class="stat"><div class="s-label"><span>双组命中率</span><span class="badge b-blue">DG</span></div><div class="s-value" id="biHitRate">—</div><div class="s-sub"><span id="biHitSub">—</span></div></article>
@@ -397,24 +397,23 @@
           <article class="stat cyan"><div class="s-label"><span>最高连中 / 连错</span><span class="badge b-green">BEST</span></div><div class="s-value" id="biBest">—</div><div class="s-sub"><span id="biBestSub">—</span></div></article>
         </div>
 
-        <article class="acard mt is-collapsed" id="biSchemeCard">
+        <article class="acard mt">
           <div class="acard-head">
-            <div><h3>28 种内置方案 · 逐期表现</h3><p>LOCAL SCHEMES · 53.8% 结构底 + 走势动态微调 · 目标 <b id="biTargetIssue">—</b> 期</p></div>
+            <div><h3>融合证据 · 四路历史匹配</h3><p>LOCAL MATCHERS · 同型趋势 / 同时间 / 和值后继 / 相似段 · 目标 <b id="biTargetIssue">—</b> 期</p></div>
             <div class="head-side">
               <span class="badge b-amber" id="biTrend">走势 —</span>
-              <span class="badge b-blue" id="biPool">聚合 0 种</span>
+              <span class="badge b-blue" id="biPool">证据 4 路</span>
               <button type="button" class="abtn abtn-line abtn-sm" id="biRefresh">刷新</button>
               <button type="button" class="abtn abtn-danger abtn-sm" id="biClearBtn">清空内置记录</button>
-              <button type="button" class="abtn abtn-line abtn-sm" id="biSchemeToggle" aria-expanded="false" aria-controls="biSchemeWrap">展开</button>
             </div>
           </div>
-          <div class="table-scroll" id="biSchemeWrap">
+          <div class="table-scroll">
             <table class="a-table">
               <thead>
-                <tr><th>#</th><th>方案</th><th>优势维度</th><th>评分</th><th>双组命中率</th><th>单双</th><th>大小</th><th>近 10</th><th>连势</th><th>下期大小</th><th>下期单双</th><th>下期双组</th></tr>
+                <tr><th>证据源</th><th>口径</th><th>样本</th><th>大小</th><th>单双</th><th>四象参考</th><th>覆盖</th></tr>
               </thead>
-              <tbody id="biSchemeBody">
-                <tr><td colspan="12" class="empty-row">加载中…</td></tr>
+              <tbody id="biMatcherBody">
+                <tr><td colspan="7" class="empty-row">加载中…</td></tr>
               </tbody>
             </table>
           </div>
@@ -893,6 +892,6 @@
 </div>
 
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-<script src="assets/admin.js?v=15"></script>
+<script src="assets/admin.js?v=16"></script>
 </body>
 </html>
