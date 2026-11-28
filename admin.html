@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/auth.css?v=2">
-<link rel="stylesheet" href="assets/admin.css?v=4">
+<link rel="stylesheet" href="assets/admin.css?v=5">
 </head>
 <body class="admin-body">
 
@@ -434,6 +434,30 @@
             </table>
           </div>
           <div class="apager" id="biPager"></div>
+        </article>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>未来推演记录</h3><p>PROJECTIONS · 全部上游算法（形态 / 趋势 / 准确率）聚合，每 5–10 期一条记录，逐期复核、冻结留存</p></div>
+            <div class="head-side">
+              <span class="badge b-blue" id="pjSummary">推演 0 条</span>
+              <button type="button" class="abtn abtn-line abtn-sm" id="pjRefresh">刷新</button>
+              <button type="button" class="abtn abtn-danger abtn-sm" id="pjClearBtn">清空推演记录</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="a-table">
+              <thead>
+                <tr><th>推演时间</th><th>区间</th><th>期数</th><th>已复核</th><th>双组</th><th>单双</th><th>大小</th><th>状态</th><th>明细</th></tr>
+              </thead>
+              <tbody id="pjBody">
+                <tr><td colspan="9" class="empty-row">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="aalert info show" style="margin-top:10px">
+            记录只保存聚合结论（双组覆盖、单双/大小倾向、覆盖估计），不保存任何上游算法名称与逐条预测。推演写入后不可改写；后续期数在上游发布前按票型衰减外推，开奖后自动逐期复核。
+          </div>
         </article>
       </section>
 
@@ -868,6 +892,6 @@
 </div>
 
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-<script src="assets/admin.js?v=11"></script>
+<script src="assets/admin.js?v=12"></script>
 </body>
 </html>

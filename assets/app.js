@@ -30,7 +30,7 @@
     resumeKick: 0,
     formula: { data: null, tab: 'top', market: 'oe', timer: null, loading: false },
     pred: { data: null, market: 'oe', loading: false },
-    builtin: { data: null, loading: false },
+    builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
   };
 
@@ -102,7 +102,14 @@
     const action = query.action;
     delete query.action;
     const qs = new URLSearchParams(query).toString();
-    const res = await fetch(API + '/' + action + (qs ? '?' + qs : ''), { cache: 'no-store' });
+    const init = { cache: 'no-store' };
+    if (opts && opts.method) init.method = opts.method;
+    if (opts && opts.body !== undefined) {
+      init.method = init.method || 'POST';
+      init.headers = { 'Content-Type': 'application/json' };
+      init.body = JSON.stringify(opts.body);
+    }
+    const res = await fetch(API + '/' + action + (qs ? '?' + qs : ''), init);
     if (res.status === 401) {
       location.href = '/login.html?next=' + encodeURIComponent(location.pathname + location.search);
       throw new Error('登录状态已失效');
@@ -1189,6 +1196,8 @@
       return '<span class="dg-hist-chip ' + cls + '" title="' + escHtml(title) + '">' +
         '<i>' + String(h.issue).slice(-3) + '</i><b>' + escHtml(h.pick || '—') + '</b><em>' + mark + '</em></span>';
     }).join('') : '<span class="dg-hist-empty">首期共识将在开奖后复核</span>';
+
+    renderProjection(bi.projection);
   }
 
   async function loadBuiltin(silent) {
@@ -1208,6 +1217,126 @@
       b.loading = false;
     }
   }
+
+  /* ---------------- 未来推演 ---------------- */
+  const projClock = (ts) => {
+    if (!ts) return '—';
+    const d = new Date(Number(ts) + 8 * 3600 * 1000);
+    return isNaN(d.getTime()) ? '—' : d.toISOString().slice(11, 19);
+  };
+  const dirCls = (v) => (v === '单' ? 'c-odd' : v === '双' ? 'c-even' : v === '大' ? 'c-big' : 'c-small');
+
+  function projViewRun(p) {
+    const b = state.builtin;
+    const runs = (p && p.runs) || [];
+    if (b.projRunId) {
+      const hit = runs.find((r) => r.id === b.projRunId);
+      if (hit) return hit;
+    }
+    const same = runs.find((r) => r.baseIssue === (p && p.baseIssue) && r.horizon === b.projHorizon);
+    if (same) return same;
+    if (p && p.current && p.current.horizon === b.projHorizon) return p.current;
+    if (p && p.current) return p.current;
+    return runs[0] || null;
+  }
+
+  function renderProjection(p) {
+    if (!p) {
+      const d = state.builtin.data;
+      p = d && d.projection;
+    }
+    const box = $('#biProj');
+    if (!box) return;
+    const b = state.builtin;
+    $$('#bpHorizon button').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.h) === b.projHorizon);
+    });
+    const run = projViewRun(p || {});
+    const rows = (run && run.items) || [];
+    if (run && rows.length) {
+      $('#bpRange').textContent = rows[0].issue + ' – ' + rows[rows.length - 1].issue + ' · ' + run.horizon + ' 期';
+    } else {
+      $('#bpRange').textContent = '—';
+    }
+    const body = $('#bpBody');
+    if (!rows.length) {
+      const msg = p && p.ready > 0
+        ? '该期数尚无记录，点击「重新推演」生成并留存'
+        : '等待上游发布下期预测（通常在开奖前 1–2 分钟）';
+      body.innerHTML = '<tr><td colspan="7" class="bp-empty">' + escHtml(msg) + '</td></tr>';
+    } else {
+      body.innerHTML = rows.map((it, idx) => {
+        const res = it.settled
+          ? (it.hit ? '<span class="hit">中</span>' : '<span class="miss">错</span>')
+          : '<span class="wait">待开奖</span>';
+        const lean = it.oe + ' ' + it.oePct + '% · ' + it.bs + ' ' + it.bsPct + '%';
+        return '<tr' + (idx === 0 ? ' class="is-next"' : '') + '>' +
+          '<td class="bp-issue">' + escHtml(it.issue) + '<i>' + (it.h === 1 ? '首期' : '+' + it.h) + '</i></td>' +
+          '<td class="bp-pair">' + escHtml(it.pair) + '<em>备 ' + escHtml(it.altPair) + '</em></td>' +
+          '<td class="bp-cov">' + (it.coverage == null ? '—' : it.coverage + '%') + '</td>' +
+          '<td class="' + dirCls(it.oe) + '">' + escHtml(it.oe) + '</td>' +
+          '<td class="' + dirCls(it.bs) + '">' + escHtml(it.bs) + '</td>' +
+          '<td class="bp-lean">' + escHtml(lean) + '</td>' +
+          '<td class="bp-res">' + res + '</td></tr>';
+      }).join('');
+    }
+
+    const s = (p && p.summary) || {};
+    const parts = [];
+    parts.push('模型 ' + ((p && p.model) || 'proj-v1'));
+    if (run) parts.push('生成于 ' + projClock(run.createdAt));
+    if (run) parts.push(run.frozen ? '已结算冻结' : '未结算前可重新推演');
+    if (run && run.settledCount) {
+      parts.push('本轮 ' + run.settledCount + '/' + rows.length + ' 期已复核 · 双组 ' + run.hitPair +
+        ' · 单双 ' + run.hitOe + ' · 大小 ' + run.hitBs);
+    }
+    if (s.runs) {
+      parts.push('累计 ' + s.runs + ' 条记录 / ' + (s.settled || 0) + ' 期复核' +
+        (s.pairRate == null ? '' : ' · 双组 ' + s.pairRate + '% · 单双 ' + s.oeRate + '% · 大小 ' + s.bsRate + '%'));
+    }
+    if (p && !p.ready) parts.push('上游尚未发布，暂无法生成');
+    $('#bpFoot').textContent = parts.join(' · ') +
+      '。第 2 期起为票型延续假设；双组恒取结构对角（大双+小单，理论 53.8%），上游倾向仅影响覆盖估值与方向参考。';
+
+    const chips = ((p && p.runs) || []).slice(0, 12).map((r) => {
+      const active = run && run.id === r.id ? ' active' : '';
+      const rate = r.settledCount ? r.hitPair + '/' + r.settledCount : '待';
+      const cls = r.settledCount && r.hitPair === 0 ? ' miss' : '';
+      return '<span class="bp-run' + active + '" data-id="' + r.id + '" data-h="' + r.horizon + '"' +
+        ' title="' + escHtml('基准 ' + r.baseIssue + ' · ' + r.horizon + ' 期 · 双组 ' + r.hitPair + '/' + r.settledCount +
+          ' · 单双 ' + r.hitOe + ' · 大小 ' + r.hitBs) + '">' +
+        '<b>' + String(r.baseIssue).slice(-3) + '</b>·' + r.horizon + '期 <span class="' + cls.trim() + '">' + rate + '</span></span>';
+    }).join('');
+    $('#bpRuns').innerHTML = chips;
+  }
+
+  async function generateProjection(horizon) {
+    const b = state.builtin;
+    if (b.projBusy) return;
+    const h = Number(horizon) || b.projHorizon || 8;
+    b.projHorizon = h;
+    b.projBusy = true;
+    const btn = $('#bpGen');
+    const old = btn ? btn.textContent : '';
+    if (btn) btn.textContent = '推演中…';
+    try {
+      const p = await api({ action: 'builtin/projection' }, { method: 'POST', body: { horizon: h } });
+      if (b.data) b.data.projection = p;
+      b.projRunId = null;
+      renderProjection(p);
+      if (p.frozen) toast('该期推演已结算冻结，展示原记录');
+      else if (p.ready === 0) toast('上游尚未发布下期预测，稍后再试');
+      else if (p.created) toast(h + ' 期推演已生成并存档');
+      return p;
+    } catch (e) {
+      toast('推演生成失败：' + e.message, 'error');
+      return null;
+    } finally {
+      b.projBusy = false;
+      if (btn) btn.textContent = old || '重新推演';
+    }
+  }
+
 
   /* ---------------- 预测记录弹框 ---------------- */
   function fmtRecTime(s) {
@@ -1934,6 +2063,28 @@
     if (dgLogBtn) dgLogBtn.addEventListener('click', () => openPredModal('dg'));
     const biOpenBtn = $('#biOpenBtn');
     if (biOpenBtn) biOpenBtn.addEventListener('click', () => openPredModal('bi'));
+    const bpGenBtn = $('#bpGen');
+    if (bpGenBtn) bpGenBtn.addEventListener('click', () => generateProjection(state.builtin.projHorizon));
+    const bpHZ = $('#bpHorizon');
+    if (bpHZ) bpHZ.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-h]');
+      if (!btn) return;
+      const h = Number(btn.dataset.h) || 8;
+      state.builtin.projHorizon = h;
+      state.builtin.projRunId = null;
+      renderProjection();
+      const p = state.builtin.data && state.builtin.data.projection;
+      const exist = p && (p.runs || []).find((r) => r.baseIssue === p.baseIssue && r.horizon === h);
+      if (!exist && p && p.ready > 0) generateProjection(h);
+    });
+    const bpRunsEl = $('#bpRuns');
+    if (bpRunsEl) bpRunsEl.addEventListener('click', (e) => {
+      const chip = e.target.closest('.bp-run');
+      if (!chip) return;
+      state.builtin.projRunId = Number(chip.dataset.id);
+      state.builtin.projHorizon = Number(chip.dataset.h) || state.builtin.projHorizon;
+      renderProjection();
+    });
     $('#predClose').addEventListener('click', closePredModal);
     $('#predRefresh').addEventListener('click', () => {
       if (state.pred.market === 'bi') loadBuiltin();

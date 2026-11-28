@@ -432,3 +432,13 @@
 .db-tbl-name .mono { font-size: 10.5px; }
 .db-tbl-hint { flex: 1 1 100%; font-size: 11px; line-height: 1.55; color: var(--muted, #7d8ca3); }
 #dbTables .abtn { white-space: nowrap; }
+/* 未来推演记录 */
+.pj-row td { vertical-align: middle; }
+.pj-detail-row > td { padding: 0 !important; background: rgba(8, 18, 33, .35); }
+.pj-detail { padding: 12px 14px 14px; }
+.pj-detail-head { font-size: 11px; line-height: 1.6; color: var(--muted, #7d8ca3); margin-bottom: 8px; }
+.pj-detail-head b { color: #e6f1ff; font-family: var(--font-num, monospace); }
+.pj-detail-table { min-width: 520px; }
+.pj-detail-table th { font-size: 10px; }
+.pj-detail-table td { font-size: 11px; }
+.pj-detail-table em { font-style: normal; font-size: 9.5px; }

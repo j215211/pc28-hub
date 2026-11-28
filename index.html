@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=28">
+<link rel="stylesheet" href="assets/app.css?v=29">
 </head>
 <body>
 
@@ -310,9 +310,35 @@
         </div>
       </div>
     </div>
+    <div class="bi-proj" id="biProj">
+      <div class="bp-head">
+        <div class="bp-title">
+          <span>未来推演 <b id="bpRange">—</b></span>
+          <span class="dg-mini" id="bpNote">5–10 期 · 每条记录留存并逐期复核</span>
+        </div>
+        <div class="bp-side">
+          <div class="bp-hz" id="bpHorizon">
+            <button type="button" data-h="5">5 期</button>
+            <button type="button" data-h="8" class="active">8 期</button>
+            <button type="button" data-h="10">10 期</button>
+          </div>
+          <button type="button" class="fp-log" id="bpGen">重新推演</button>
+        </div>
+      </div>
+      <div class="bp-scroll">
+        <table class="bp-table">
+          <thead>
+            <tr><th>期号</th><th>双组</th><th>覆盖</th><th>单双</th><th>大小</th><th>上游倾向</th><th>结果</th></tr>
+          </thead>
+          <tbody id="bpBody">
+            <tr><td colspan="7" class="bp-empty">等待上游发布下期预测…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="bp-foot" id="bpFoot">推演第 1 期取当前上游票型；第 2 期起上游尚未发布，按票型延续衰减。双组恒取结构对角（大双+小单，53.8%），上游倾向只影响覆盖估值与单双/大小参考。</div>
+      <div class="bp-runs" id="bpRuns"></div>
+    </div>
   </section>
-
-  <!-- KPI 指标 -->
   <section class="kpis" id="kpis">
     <article class="panel kpi">
       <div class="kpi-head"><span>近 100 期 · 大小</span><span class="kpi-tag" id="kpiBigTag">—</span></div>
@@ -611,6 +637,6 @@
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=36"></script>
+<script src="assets/app.js?v=37"></script>
 </body>
 </html>

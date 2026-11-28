@@ -846,8 +846,102 @@
       renderPager($('#biPager'), q.page, Math.max(1, Math.ceil((d.total || 0) / q.limit)), (p) => {
         q.page = p; loadBuiltin();
       });
+      renderProjectionAdmin(d.projection);
     } catch (e) {
       toast('内置方案加载失败：' + e.message, 'error');
+    }
+  }
+
+  /* ---------------- 未来推演（后台） ---------------- */
+  const pjOpen = new Set();
+  let pjCache = null;
+
+  function pjPct(hit, settled) {
+    return settled ? Math.round((hit / settled) * 1000) / 10 + '%' : '—';
+  }
+
+  function pjResult(it) {
+    if (!it || !it.settled) return '<span class="badge b-amber">待</span>';
+    return it.hit ? '<span class="badge b-green">中</span>' : '<span class="badge b-red">错</span>';
+  }
+
+  function pjDetailRows(items) {
+    if (!items || !items.length) return '<tr><td colspan="8" class="empty-row">无推演条目</td></tr>';
+    return items.map((it) => '<tr>' +
+      '<td class="mono">' + esc(it.issue) + (it.h === 1 ? ' <span class="badge b-blue">当期</span>' : '') + '</td>' +
+      '<td class="mono"><b>' + esc(it.pair || '—') + '</b></td>' +
+      '<td class="num muted">' + (it.coverage == null ? '—' : it.coverage + '%') + '</td>' +
+      '<td class="mono">' + esc(it.oe || '—') + ' <em class="muted">' + (it.oePct == null ? '' : it.oePct + '%') + '</em></td>' +
+      '<td class="mono">' + esc(it.bs || '—') + ' <em class="muted">' + (it.bsPct == null ? '' : it.bsPct + '%') + '</em></td>' +
+      '<td class="num">' + (it.sum == null ? '—' : it.sum) + '</td>' +
+      '<td class="mono">' + esc(it.actual || '—') + '</td>' +
+      '<td>' + pjResult(it) + '</td>' +
+      '</tr>').join('');
+  }
+
+  function renderProjectionAdmin(p) {
+    const body = $('#pjBody');
+    if (!body) return;
+    pjCache = p || {};
+    const s = pjCache.summary || {};
+    const sumEl = $('#pjSummary');
+    if (sumEl) {
+      sumEl.textContent = '推演 ' + num(s.runs || 0) + ' 条 · 已复核 ' + num(s.settled || 0);
+      if (s.settled) {
+        sumEl.title = '双组 ' + s.pairRate + '% · 单双 ' + s.oeRate + '% · 大小 ' + s.bsRate + '%';
+      }
+    }
+    const runs = pjCache.runs || [];
+    if (!runs.length) {
+      body.innerHTML = '<tr><td colspan="9" class="empty-row">暂无推演记录；上游发布下期预测后自动生成</td></tr>';
+      return;
+    }
+    const html = [];
+    runs.forEach((r) => {
+      const settled = r.settledCount || 0;
+      const horizon = r.horizon || 0;
+      const open = pjOpen.has(r.id);
+      const badge = !settled
+        ? '<span class="badge b-amber">待复核</span>'
+        : (settled >= horizon ? '<span class="badge b-green">已完成</span>' : '<span class="badge b-blue">复核中</span>');
+      html.push('<tr class="pj-row">' +
+        '<td class="mono muted">' + fmtDT(r.createdAt) + '</td>' +
+        '<td class="mono">' + esc(r.targetIssue) + ' – ' + esc(String(Number(r.baseIssue) + horizon)) + '</td>' +
+        '<td class="num">' + horizon + ' 期</td>' +
+        '<td class="num muted">' + settled + ' / ' + horizon + '</td>' +
+        '<td class="num">' + pjPct(r.hitPair || 0, settled) + '</td>' +
+        '<td class="num">' + pjPct(r.hitOe || 0, settled) + '</td>' +
+        '<td class="num">' + pjPct(r.hitBs || 0, settled) + '</td>' +
+        '<td>' + badge + '</td>' +
+        '<td><button type="button" class="abtn abtn-line abtn-sm" data-pj="' + r.id + '">' + (open ? '收起' : '展开') + '</button></td>' +
+        '</tr>');
+      if (open) {
+        html.push('<tr class="pj-detail-row"><td colspan="9"><div class="pj-detail">' +
+          '<div class="pj-detail-head">推演基线 <b>' + esc(r.baseIssue) + '</b> 期 · 模型 ' + esc(r.model || '—') +
+          ' · 来源 ' + esc(r.source || '—') + ' · 写入 ' + fmtDT(r.updatedAt, true) + '</div>' +
+          '<table class="a-table pj-detail-table"><thead><tr>' +
+          '<th>期号</th><th>双组</th><th>覆盖</th><th>单双</th><th>大小</th><th>和值</th><th>实际</th><th>结果</th>' +
+          '</tr></thead><tbody>' + pjDetailRows(r.items) + '</tbody></table></div></td></tr>');
+      }
+    });
+    body.innerHTML = html.join('');
+  }
+
+  async function clearProjectionLogs() {
+    const ok = await askConfirm({
+      title: '清空未来推演记录',
+      msg: '将删除全部推演记录，操作不可恢复。下一条推演会在上游发布新一期预测后自动重新生成。',
+      okText: '清空',
+      word: 'CLEAR',
+    });
+    if (!ok) return;
+    try {
+      const r = await apiPost('builtin/projection/clear', { confirm: 'CLEAR' });
+      toast('已清理 ' + r.cleared + ' 条推演记录');
+      pjOpen.clear();
+      loadBuiltin();
+    } catch (e) {
+      toast(e.message, 'error');
     }
   }
 
@@ -1451,6 +1545,15 @@
     $('#logRefresh').addEventListener('click', loadLogs);
     $('#biRefresh').addEventListener('click', loadBuiltin);
     $('#biClearBtn').addEventListener('click', clearBuiltinLogs);
+    $('#pjRefresh').addEventListener('click', loadBuiltin);
+    $('#pjClearBtn').addEventListener('click', clearProjectionLogs);
+    $('#pjBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pj]');
+      if (!btn) return;
+      const id = Number(btn.dataset.pj);
+      if (pjOpen.has(id)) pjOpen.delete(id); else pjOpen.add(id);
+      if (pjCache) renderProjectionAdmin(pjCache);
+    });
     $('#logClearBtn').addEventListener('click', clearLogs);
 
     // 设置

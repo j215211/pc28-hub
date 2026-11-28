@@ -502,6 +502,13 @@ async function handleAdmin(req, res, p, u) {
     auth.audit(actor, 'builtin.clear', 'builtin', '清理 ' + n + ' 条', req);
     return sendJSON(res, 200, { ok: true, cleared: n });
   }
+  if (p === '/api/admin/builtin/projection/clear' && method === 'POST') {
+    const body = await readBody(req);
+    if (String(body.confirm || '') !== 'CLEAR') throw new Error('请二次确认（确认口令：CLEAR）');
+    const n = formulas.clearProjections();
+    auth.audit(actor, 'projection.clear', 'projection', '清理 ' + n + ' 条推演', req);
+    return sendJSON(res, 200, { ok: true, cleared: n });
+  }
   if (p === '/api/admin/settings' && method === 'GET') {
     const pl = settings.payload();
     pl.mailTemplateDefault = mailer.DEFAULT_TEMPLATE;
@@ -693,6 +700,15 @@ async function route(req, res) {
         case 'builtin': {
           const lim = Math.max(6, Math.min(40, parseInt(u.searchParams.get('limit') || '10', 10) || 10));
           return sendJSON(res, 200, formulas.builtinPayload(lim));
+        }
+
+        case 'builtin/projection': {
+          if (req.method === 'POST') {
+            const body = await readBody(req);
+            return sendJSON(res, 200, formulas.projectionPayload(body.horizon));
+          }
+          const hz = parseInt(u.searchParams.get('horizon') || '', 10) || 0;
+          return sendJSON(res, 200, formulas.projectionPayload(hz || undefined));
         }
 
         case 'trends': {
