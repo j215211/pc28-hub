@@ -1398,7 +1398,7 @@
     const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
     setPredCopyEnabled((bi.recent || []).length > 0);
     $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
-    $('#predNote').textContent = '内置 20 种方案只读取本地开奖记录。和值分布使「大双+小单」天然覆盖约 53.8%，算法以此为底，再结合逐期走查评分、近期命中率与连开走势动态微调；与上游算法相互独立，可用于交叉验证，不做事后补录。';
+    $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。和值分布使「大双+小单」天然覆盖约 53.8%，算法以此为底，再结合逐期走查评分、近期命中率与连开走势动态微调；与上游算法相互独立，可用于交叉验证，不做事后补录。';
     const stats = [
       ['共识双组', dg.pick || '—'],
       ['预估覆盖', dg.pct == null ? '--' : dg.pct + '%'],
