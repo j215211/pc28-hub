@@ -278,7 +278,7 @@
     <header class="panel-head bi-head">
       <div>
         <h2>内置方案 <span class="dg-tag">LOCAL</span></h2>
-        <p class="sub" id="biSub">28 种本地规则 · 四象后验概率取前二 · 方向票 0.5 校准 · 同型趋势与同时间 5 期旁证</p>
+        <p class="sub" id="biSub">综合动态融合 · 28 方案 + 同型趋势 + 同时间 5 期 · 四象后验取前二 · 结果写库</p>
       </div>
       <div class="bi-head-side">
         <span class="fp-target">下期 <b id="biIssue">——</b></span>
@@ -300,7 +300,8 @@
         <div class="bi-pattern" id="biPattern"></div>
         <div class="bi-pattern" id="biCells"></div>
         <div class="bi-pattern" id="biSlot"></div>
-        <p class="dg-disclaimer">内置方案只读取本地开奖记录。28 个方案各给下期判断，汇总时方向票按 0.5 向 50% 校准，形成四象后验概率并取前二；对角不是固定回退，概率被其他组合超过时会自动换组。和值分布仍让「大双+小单」在证据不足时占优（53.8%）。同型趋势按 8 票并入方向，单独取组仅 51.8%，只作旁证；历史同时间（近 5 天同一时刻 ±15 分钟）先向 50% 收缩再按 5 票并入，单独取组约 49%，并入后 1200 帧 54.3%（基线 52.9%）、换组 15.9%，同样只作时间维度旁证。四象后验口径本身 1200 帧：52.9%、换组 41%、换组命中 52.5%。与上游算法独立，可对照参考；开奖后自动复核并记账。</p>
+        <div class="bi-pattern" id="biFusion"></div>
+        <p class="dg-disclaimer">内置方案只读取本地开奖记录。综合动态融合每期按最新票型重算：28 个方案等权票为底，同型趋势按 8 票、历史同时间 5 期（近 5 天同一时刻 ±15 分钟）按 5 票并向 50% 收缩 0.5 后并入方向；方向概率再按 0.5 校准形成四象后验并取前二，对角不是固定回退。和值分布仍让「大双+小单」在证据不足时占优（53.8%）。同型趋势单独取组约 51.8%，同时间 5 期单独约 49%，二者只作旁证；三路融合后 1200 帧 54.3%（基线 52.9%）、换组 15.9%。最终大小 / 单双 / 双组写入 predictions.db 的 __fuse 与 __all 记录，开奖后自动复核。与上游算法独立，可对照参考。</p>
       </article>
       <div class="bi-side">
         <div class="bi-block">
@@ -640,6 +641,6 @@
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=41"></script>
+<script src="assets/app.js?v=42"></script>
 </body>
 </html>

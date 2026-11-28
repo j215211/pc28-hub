@@ -1245,6 +1245,31 @@
       }
     }
 
+    const fuseBox = $('#biFusion');
+    if (fuseBox) {
+      const f = bi.fusion;
+      const conf = (m, up) => {
+        if (!m || m.prob == null || !m.pick) return '—';
+        const c = m.pick === up ? m.prob : 100 - m.prob;
+        return escHtml(m.pick + ' ' + (Math.round(c * 10) / 10) + '%');
+      };
+      if (!f || !f.weights || !f.dg || !f.dg.pick) {
+        fuseBox.innerHTML = '<b>综合动态融合</b><span>等待方向票与四象后验…</span>';
+      } else {
+        const src = (m, up) => (m ? conf(m, up) : '—');
+        fuseBox.innerHTML = '<b>综合动态融合</b>' +
+          '<span>28 方案 ' + src(f.oe.pool, '单') + ' / ' + src(f.bs.pool, '大') +
+          '（' + f.weights.pool + ' 票）</span>' +
+          '<span>同型趋势 ' + (f.weights.pattern ? src(f.oe.pattern, '单') + ' / ' + src(f.bs.pattern, '大') : '—') +
+          '（' + (f.weights.pattern || 0) + ' 票）</span>' +
+          '<span>同时间 5 期 ' + (f.weights.slot ? src(f.oe.slot, '单') + ' / ' + src(f.bs.slot, '大') : '—') +
+          '（' + (f.weights.slot || 0) + ' 票，收缩 0.5）</span>' +
+          '<span>→ 大小 <i>' + conf(f.bs, '大') + '</i> · 单双 <i>' + conf(f.oe, '单') + '</i>' +
+          ' · 双组 <i>' + escHtml((f.dg.pick || '—') + ' ' + (f.dg.pct == null ? '—' : f.dg.pct + '%')) + '</i></span>' +
+          '<em>三路每期按最新票型重算，方向按 ' + f.cal + ' 校准后取四象后验前二；最终 oe / bs / dg 写入 predictions.db（__fuse 与 __all），开奖后自动复核</em>';
+      }
+    }
+
     const top = bi.schemes || [];
     $('#biTop').innerHTML = top.length ? top.map((t, i) =>
       '<div class="bi-top-row">' +
@@ -1601,7 +1626,7 @@
     const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
     setPredCopyEnabled((bi.recent || []).length > 0);
     $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
-    $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。各方案先给出自己的下期判断；汇总时方向票按 0.5 校准，形成四象后验概率并取前二，不预设对角。和值分布仍让「大双+小单」在证据不足时占优（53.8%），概率被其他组合超过时会换组。同型趋势（8 票）与历史同时间 5 期（向 50% 收缩后低权重）作为方向旁证并入，二者单独取组分别约 51.8% / 49%，不单独决定推荐。与上游算法相互独立，可用于交叉验证，不做事后补录。';
+    $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。各方案先给出自己的下期判断；综合动态融合以 28 方案等权票为底，同型趋势按 8 票、历史同时间 5 期按 5 票（向 50% 收缩 0.5）并入方向，再按 0.5 校准形成四象后验并取前二，不预设对角。同型与同时间单独取组分别约 51.8% / 49%，只作旁证。最终大小 / 单双 / 双组写入 predictions.db 的 __fuse 与 __all 记录，开奖后复核；与上游算法相互独立，可用于交叉验证，不做事后补录。';
     const stats = [
       ['共识双组', dg.pick || '—'],
       ['预估覆盖', dg.pct == null ? '--' : dg.pct + '%'],
