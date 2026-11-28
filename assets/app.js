@@ -1031,14 +1031,16 @@
     if (!du) return;
     const st = du.status || {};
     const c = du.consensus || {};
-    const ready = !!(c.pick && c.ready > 0);
+    // 结构底始终可算：上游未发布时也给出高覆盖对角，上游发布后仅做轻微倾斜
+    const ready = !!c.pick;
+    const hasUp = (c.ready || 0) > 0;
     const kind = st.code === 'aligned' ? 'ok' : st.code === 'lag' ? 'lag' : st.code === 'ahead' ? 'err' : 'loading';
     dgSetStatus(kind, st.text || '等待组合算法');
 
     $('#dgIssue').textContent = du.targetIssue || '——';
     const lv = $('#dgLevel');
     lv.className = 'fp-level ' + (ready ? (c.level || 'low') : 'low');
-    lv.textContent = ready ? (c.level === 'high' ? '高共识' : c.level === 'mid' ? '一般' : '分歧') : '待发布';
+    lv.textContent = ready ? (c.level === 'high' ? '高覆盖' : c.level === 'mid' ? '常规' : '分歧') : '待发布';
 
     if (ready) {
       const cells = String(c.pick).split('+');
@@ -1049,7 +1051,8 @@
     }
     const bestPair = (du.pairs || []).find((p) => p.selected);
     $('#dgPairSub').textContent = ready
-      ? '两组覆盖 ' + (bestPair ? bestPair.cover : '') + ' · 加权支持 ' + c.pct + '% · 下期第 ' + (du.targetIssue || '—') + ' 期'
+      ? '两组覆盖 ' + (bestPair ? bestPair.cover : '') + ' · 预估覆盖 ' + c.pct + '%（结构底 ' + (c.structural || '—') + '%' +
+        (hasUp ? ' + 上游微调' : '，上游未发布') + '）· 下期第 ' + (du.targetIssue || '—') + ' 期'
       : '站点尚未发布第 ' + (du.targetIssue || '—') + ' 期组合预测，通常在开奖前 1–2 分钟更新';
 
     const bsV = (du.votes && du.votes.bs) || { keys: ['大', '小'], pct: [50, 50] };
@@ -1066,8 +1069,8 @@
     $('#dgQuad').innerHTML = (du.combos || []).map((x) => (
       '<div class="dg-qcell ' + dgBsCls(x.bs) + ' ' + dgOeCls(x.oe) + (x.selected && ready ? ' is-sel' : '') + '">' +
       '<span class="dg-qkey">' + escHtml(x.key) + '</span>' +
-      '<b class="dg-qpct">' + (ready ? x.pct + '%' : '—') + '</b>' +
-      '<i class="dg-qn">' + (x.count || 0) + ' 个算法</i>' +
+      '<b class="dg-qpct">' + (x.pct != null ? x.pct + '%' : '—') + '</b>' +
+      '<i class="dg-qn">' + (hasUp ? (x.count || 0) + ' 个算法' : '结构底') + '</i>' +
       '</div>'
     )).join('');
 
