@@ -1066,9 +1066,10 @@
     const selTxt = c.edge && c.edge.select
       ? ' · 上游近 ' + c.edge.select.win + ' 期选前 ' + c.edge.select.frac + '%'
       : '';
+    const killTxt = c.kill && c.kill.applied ? ' · 杀组避开「' + c.kill.cell + '」' : '';
     $('#dgPairSub').textContent = ready
       ? '两组覆盖 ' + (bestPair ? bestPair.cover : '') + ' · 预估覆盖 ' + c.pct + '%（结构底 ' + (c.structural || '—') + '%' +
-        modeTxt + '）' + selTxt + ' · 下期第 ' + (du.targetIssue || '—') + ' 期'
+        modeTxt + '）' + selTxt + killTxt + ' · 下期第 ' + (du.targetIssue || '—') + ' 期'
       : '站点尚未发布第 ' + (du.targetIssue || '—') + ' 期组合预测，通常在开奖前 1–2 分钟更新';
 
     const bsV = (du.votes && du.votes.bs) || { keys: ['大', '小'], pct: [50, 50] };
