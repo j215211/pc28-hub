@@ -1063,9 +1063,12 @@
       : c.model === 'oe' ? ' + 单双方向边'
         : c.model === 'bs' ? ' + 大小回摆'
           : '，维持结构对角';
+    const selTxt = c.edge && c.edge.select
+      ? ' · 上游近 ' + c.edge.select.win + ' 期选前 ' + c.edge.select.frac + '%'
+      : '';
     $('#dgPairSub').textContent = ready
       ? '两组覆盖 ' + (bestPair ? bestPair.cover : '') + ' · 预估覆盖 ' + c.pct + '%（结构底 ' + (c.structural || '—') + '%' +
-        modeTxt + '）· 下期第 ' + (du.targetIssue || '—') + ' 期'
+        modeTxt + '）' + selTxt + ' · 下期第 ' + (du.targetIssue || '—') + ' 期'
       : '站点尚未发布第 ' + (du.targetIssue || '—') + ' 期组合预测，通常在开奖前 1–2 分钟更新';
 
     const bsV = (du.votes && du.votes.bs) || { keys: ['大', '小'], pct: [50, 50] };
@@ -1164,14 +1167,14 @@
     const oeM = c.oe || {};
     const bsM = c.bs || {};
     const dimText = (m) => (m.pick
-      ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') + (m.reversion ? ' 回摆' : '')
+      ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') + (m.follow ? ' 顺向' : '')
       : '—');
     const trendTip = tr.oe && tr.bs
       ? '单双连' + (tr.oe.len || 0) + '期 · 同长延续 ' + tr.oe.cond + '% · 近120延续 ' + tr.oe.persist + '%' +
         (oeM.trail == null ? '' : ' · 滚动 ' + oeM.trail + '%') + ' / ' +
         '大小连' + (tr.bs.len || 0) + '期 · 同长延续 ' + tr.bs.cond + '% · 近120延续 ' + tr.bs.persist + '%' +
         (bsM.trail == null ? '' : ' · 滚动 ' + bsM.trail + '%') +
-        (bsM.reversion ? ' · 强共识按回摆反向覆盖（回测翻组命中 58.1%）' : '')
+        (bsM.follow ? ' · 强共识顺向覆盖（1200 帧翻组命中 56.9%）' : '')
       : '';
     $('#biStats').innerHTML = [
       ['预估覆盖', ready ? dg.pct + '%' : '—'],
@@ -1185,6 +1188,24 @@
       ['聚合方案', (dg.pool == null ? (bi.pool || []).length : dg.pool) + ' 种'],
     ].map(([k, v, tip]) => '<div class="bi-stat"' + (tip ? ' title="' + escHtml(tip) + '"' : '') +
       '><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
+
+    const patBox = $('#biPattern');
+    if (patBox) {
+      const pat = bi.pattern;
+      if (pat) {
+        const low = pat.low && (pat.low.bs || pat.low.oe || pat.low.combo);
+        patBox.innerHTML = '<b>同型趋势</b>' +
+          '<span>近 <i>' + pat.k.bs + '</i> 期大小 / <i>' + pat.k.oe + '</i> 期单双 / <i>' + pat.k.combo + '</i> 期四象</span>' +
+          '<span>匹配历史 <i>' + pat.matches.bs + ' / ' + pat.matches.oe + ' / ' + pat.matches.combo + '</i> 次' +
+          (low ? '（样本偏少）' : '') + '</span>' +
+          '<span>→ 大小 <i>' + pat.bs.pick + ' ' + pat.bs.pct + '%</i> · 单双 <i>' + pat.oe.pick + ' ' + pat.oe.pct + '%</i>' +
+          ' · 同型参考 <i>' + pat.pair + ' ' + pat.coverage + '%</i></span>' +
+          '<em>按 ' + (dg.edge && dg.edge.patternWeight != null ? dg.edge.patternWeight : 8) +
+          ' 票并入方向共识；同型双组独立回测 51.8% < 对角 53%，强倾斜历史上偏回摆，仅作旁证</em>';
+      } else {
+        patBox.innerHTML = '<b>同型趋势</b><span>历史样本不足（需 ≥80 期），暂不参与</span>';
+      }
+    }
 
     const top = bi.schemes || [];
     $('#biTop').innerHTML = top.length ? top.map((t, i) =>
@@ -1293,7 +1314,11 @@
 
     const s = (p && p.summary) || {};
     const parts = [];
-    parts.push('模型 ' + ((p && p.model) || 'proj-v2'));
+    parts.push('模型 ' + ((p && p.model) || 'proj-v3'));
+    if (p && p.pattern) {
+      parts.push('同型匹配 ' + p.pattern.matches.bs + '/' + p.pattern.matches.oe + '/' + p.pattern.matches.combo +
+        ' 次 → 参考 ' + p.pattern.pair + ' ' + p.pattern.coverage + '%');
+    }
     if (run) parts.push('生成于 ' + projClock(run.createdAt));
     if (run) parts.push(run.frozen ? '已结算冻结' : '未结算前可重新推演');
     if (run && run.settledCount) {
@@ -1306,7 +1331,8 @@
     }
     if (p && !p.ready) parts.push('上游尚未发布，暂无法生成');
     $('#bpFoot').textContent = parts.join(' · ') +
-      '。首期按方向边（单双顺向 / 大小回摆），第 2 期起 0.65 衰减，倾斜不足自动回落结构对角（大双+小单 53.8%）。';
+      '。首期按方向边（每期近 60 期表现选前 50% 算法 · 单双顺向 / 大小回摆）并混入同型趋势，' +
+      '第 2 期起方向与同型影响按 0.65 衰减，倾斜不足自动回落结构对角（大双+小单 53.8%）。';
 
     const chips = ((p && p.runs) || []).slice(0, 12).map((r) => {
       const active = run && run.id === r.id ? ' active' : '';

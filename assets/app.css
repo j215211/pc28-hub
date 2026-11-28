@@ -1087,6 +1087,15 @@ body { min-height: 100vh; overflow-x: hidden; }
 }
 .bi-stat i { display: block; font-style: normal; font-size: 8px; letter-spacing: .06em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bi-stat b { display: block; margin-top: 2px; font-family: var(--font-num); font-size: 12.5px; color: #e6f1ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bi-pattern {
+  margin-top: 8px; padding: 8px 10px; border-radius: 9px;
+  background: rgba(46, 230, 214, .045); border: 1px solid rgba(46, 230, 214, .14);
+  display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 9.5px; color: #b9cadd; line-height: 1.55;
+}
+.bi-pattern b { color: #8df0dc; font-weight: 600; letter-spacing: .04em; }
+.bi-pattern span { white-space: nowrap; }
+.bi-pattern i { font-style: normal; font-family: var(--font-num); color: #e6f1ff; }
+.bi-pattern em { flex-basis: 100%; font-style: normal; font-size: 8.5px; color: var(--dim); }
 .bi-side { display: grid; grid-template-columns: 1fr; gap: 12px; align-content: start; min-width: 0; }
 .bi-block {
   min-width: 0; padding: 10px 11px; border-radius: 11px;
