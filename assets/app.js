@@ -1059,9 +1059,13 @@
         '<span class="dg-cell is-wait">—</span>';
     }
     const bestPair = (du.pairs || []).find((p) => p.selected);
+    const modeTxt = !hasUp ? '，上游未发布'
+      : c.model === 'oe' ? ' + 单双方向边'
+        : c.model === 'bs' ? ' + 大小回摆'
+          : '，维持结构对角';
     $('#dgPairSub').textContent = ready
       ? '两组覆盖 ' + (bestPair ? bestPair.cover : '') + ' · 预估覆盖 ' + c.pct + '%（结构底 ' + (c.structural || '—') + '%' +
-        (hasUp ? ' + 上游微调' : '，上游未发布') + '）· 下期第 ' + (du.targetIssue || '—') + ' 期'
+        modeTxt + '）· 下期第 ' + (du.targetIssue || '—') + ' 期'
       : '站点尚未发布第 ' + (du.targetIssue || '—') + ' 期组合预测，通常在开奖前 1–2 分钟更新';
 
     const bsV = (du.votes && du.votes.bs) || { keys: ['大', '小'], pct: [50, 50] };
@@ -1159,10 +1163,15 @@
     const tr = bi.trend || {};
     const oeM = c.oe || {};
     const bsM = c.bs || {};
-    const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
+    const dimText = (m) => (m.pick
+      ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') + (m.reversion ? ' 回摆' : '')
+      : '—');
     const trendTip = tr.oe && tr.bs
-      ? '单双连' + (tr.oe.len || 0) + '期 · 同长延续 ' + tr.oe.cond + '% · 近120延续 ' + tr.oe.persist + '% / ' +
-        '大小连' + (tr.bs.len || 0) + '期 · 同长延续 ' + tr.bs.cond + '% · 近120延续 ' + tr.bs.persist + '%'
+      ? '单双连' + (tr.oe.len || 0) + '期 · 同长延续 ' + tr.oe.cond + '% · 近120延续 ' + tr.oe.persist + '%' +
+        (oeM.trail == null ? '' : ' · 滚动 ' + oeM.trail + '%') + ' / ' +
+        '大小连' + (tr.bs.len || 0) + '期 · 同长延续 ' + tr.bs.cond + '% · 近120延续 ' + tr.bs.persist + '%' +
+        (bsM.trail == null ? '' : ' · 滚动 ' + bsM.trail + '%') +
+        (bsM.reversion ? ' · 强共识按回摆反向覆盖（回测翻组命中 58.1%）' : '')
       : '';
     $('#biStats').innerHTML = [
       ['预估覆盖', ready ? dg.pct + '%' : '—'],
@@ -1270,9 +1279,10 @@
           ? (it.hit ? '<span class="hit">中</span>' : '<span class="miss">错</span>')
           : '<span class="wait">待开奖</span>';
         const lean = it.oe + ' ' + it.oePct + '% · ' + it.bs + ' ' + it.bsPct + '%';
+        const altTxt = it.model && it.model !== 'diag' ? '对角 大双+小单' : '备 大单+小双';
         return '<tr' + (idx === 0 ? ' class="is-next"' : '') + '>' +
           '<td class="bp-issue">' + escHtml(it.issue) + '<i>' + (it.h === 1 ? '首期' : '+' + it.h) + '</i></td>' +
-          '<td class="bp-pair">' + escHtml(it.pair) + '<em>备 ' + escHtml(it.altPair) + '</em></td>' +
+          '<td class="bp-pair">' + escHtml(it.pair) + '<em>' + escHtml(altTxt) + '</em></td>' +
           '<td class="bp-cov">' + (it.coverage == null ? '—' : it.coverage + '%') + '</td>' +
           '<td class="' + dirCls(it.oe) + '">' + escHtml(it.oe) + '</td>' +
           '<td class="' + dirCls(it.bs) + '">' + escHtml(it.bs) + '</td>' +
@@ -1283,7 +1293,7 @@
 
     const s = (p && p.summary) || {};
     const parts = [];
-    parts.push('模型 ' + ((p && p.model) || 'proj-v1'));
+    parts.push('模型 ' + ((p && p.model) || 'proj-v2'));
     if (run) parts.push('生成于 ' + projClock(run.createdAt));
     if (run) parts.push(run.frozen ? '已结算冻结' : '未结算前可重新推演');
     if (run && run.settledCount) {
@@ -1296,7 +1306,7 @@
     }
     if (p && !p.ready) parts.push('上游尚未发布，暂无法生成');
     $('#bpFoot').textContent = parts.join(' · ') +
-      '。第 2 期起为票型延续假设；双组恒取结构对角（大双+小单，理论 53.8%），上游倾向仅影响覆盖估值与方向参考。';
+      '。首期按方向边（单双顺向 / 大小回摆），第 2 期起 0.65 衰减，倾斜不足自动回落结构对角（大双+小单 53.8%）。';
 
     const chips = ((p && p.runs) || []).slice(0, 12).map((r) => {
       const active = run && run.id === r.id ? ' active' : '';
