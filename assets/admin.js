@@ -1551,6 +1551,15 @@
     $('#logRefresh').addEventListener('click', loadLogs);
     $('#biRefresh').addEventListener('click', loadBuiltin);
     $('#biClearBtn').addEventListener('click', clearBuiltinLogs);
+    if ($('#biSchemeToggle')) {
+      $('#biSchemeToggle').addEventListener('click', () => {
+        const card = $('#biSchemeCard');
+        const collapsed = card.classList.toggle('is-collapsed');
+        const btn = $('#biSchemeToggle');
+        btn.textContent = collapsed ? '展开' : '收起';
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      });
+    }
     $('#pjRefresh').addEventListener('click', loadBuiltin);
     $('#pjClearBtn').addEventListener('click', clearProjectionLogs);
     $('#pjBody').addEventListener('click', (e) => {
