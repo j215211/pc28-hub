@@ -1167,14 +1167,15 @@
     const oeM = c.oe || {};
     const bsM = c.bs || {};
     const dimText = (m) => (m.pick
-      ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') + (m.follow ? ' 顺向' : '')
+      ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') +
+        (m.tilt >= 0.5 ? ' · 倾斜 ' + m.tilt + 'pp' : '')
       : '—');
     const trendTip = tr.oe && tr.bs
       ? '单双连' + (tr.oe.len || 0) + '期 · 同长延续 ' + tr.oe.cond + '% · 近120延续 ' + tr.oe.persist + '%' +
         (oeM.trail == null ? '' : ' · 滚动 ' + oeM.trail + '%') + ' / ' +
         '大小连' + (tr.bs.len || 0) + '期 · 同长延续 ' + tr.bs.cond + '% · 近120延续 ' + tr.bs.persist + '%' +
         (bsM.trail == null ? '' : ' · 滚动 ' + bsM.trail + '%') +
-        (bsM.follow ? ' · 强共识顺向覆盖（1200 帧翻组命中 56.9%）' : '')
+        (bsM.tilt >= 0.5 ? ' · 大小概率倾斜 ' + bsM.tilt + 'pp（校准 0.5）' : '')
       : '';
     $('#biStats').innerHTML = [
       ['预估覆盖', ready ? dg.pct + '%' : '—'],
@@ -1205,6 +1206,18 @@
       } else {
         patBox.innerHTML = '<b>同型趋势</b><span>历史样本不足（需 ≥80 期），暂不参与</span>';
       }
+    }
+
+    const cellBox = $('#biCells');
+    if (cellBox) {
+      const cells = (dg.combos || []).slice().sort((a, b) => b.pct - a.pct);
+      cellBox.innerHTML = cells.length
+        ? '<b>四象后验</b>' +
+          cells.map((x) => '<span>' + x.key + ' <i>' + x.pct + '%</i></span>').join('') +
+          '<span>→ 前二 <i>' + escHtml((dg.pick || '—') + ' ' + (dg.pct == null ? '—' : dg.pct + '%')) + '</i></span>' +
+          '<em>方向票按 0.5 校准后取概率前二，对角不是回退项：概率被其他组合超过时自动换组。' +
+          '1200 帧：本口径 52.9%、换组 41%、换组命中 52.5%</em>'
+        : '';
     }
 
     const top = bi.schemes || [];
@@ -1563,7 +1576,7 @@
     const dimText = (m) => (m.pick ? m.pick + ' ' + (m.pct == null ? '—' : m.pct + '%') : '—');
     setPredCopyEnabled((bi.recent || []).length > 0);
     $('#predListHead').innerHTML = '<span>方案</span><span>优势</span><span>双组命中率</span><span>近 10</span><span>连势</span><span>下期双组</span>';
-    $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。和值分布使「大双+小单」天然覆盖约 53.8%，算法以此为底，再结合逐期走查评分、近期命中率与连开走势动态微调；与上游算法相互独立，可用于交叉验证，不做事后补录。';
+    $('#predNote').textContent = '内置 28 种方案只读取本地开奖记录。各方案先给出自己的下期判断；汇总时方向票按 0.5 校准，形成四象后验概率并取前二，不预设对角。和值分布仍让「大双+小单」在证据不足时占优（53.8%），概率被其他组合超过时会换组。与上游算法相互独立，可用于交叉验证，不做事后补录。';
     const stats = [
       ['共识双组', dg.pick || '—'],
       ['预估覆盖', dg.pct == null ? '--' : dg.pct + '%'],

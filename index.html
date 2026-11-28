@@ -278,7 +278,7 @@
     <header class="panel-head bi-head">
       <div>
         <h2>内置方案 <span class="dg-tag">LOCAL</span></h2>
-        <p class="sub" id="biSub">28 种本地规则 · 独立于上游算法 · 逐期走查 + 近期命中率动态加权 · 历史同型趋势旁证</p>
+        <p class="sub" id="biSub">28 种本地规则 · 四象后验概率取前二 · 方向票 0.5 校准 · 历史同型趋势旁证</p>
       </div>
       <div class="bi-head-side">
         <span class="fp-target">下期 <b id="biIssue">——</b></span>
@@ -298,7 +298,8 @@
         <div class="bi-compare" id="biCompare">等待内置方案计算…</div>
         <div class="bi-stats" id="biStats"></div>
         <div class="bi-pattern" id="biPattern"></div>
-        <p class="dg-disclaimer">内置方案只读取本地开奖记录。和值分布决定双组理论覆盖约 53.8%，算法以高覆盖对角为底；大小共识 ≥10pp 且滚动 ≥55% 时顺向覆盖（1200 帧翻组命中 56.9%），其余情况维持对角。历史同型趋势按 8 票并入方向证据，但同型单独取双组仅 51.8%，不单独决定结果。与上游算法独立，可对照参考；开奖后自动复核并记账。</p>
+        <div class="bi-pattern" id="biCells"></div>
+        <p class="dg-disclaimer">内置方案只读取本地开奖记录。28 个方案各给下期判断，汇总时方向票按 0.5 向 50% 校准，形成四象后验概率并取前二；对角不是固定回退，概率被其他组合超过时会自动换组。和值分布仍让「大双+小单」在证据不足时占优（53.8%）。同型趋势按 8 票并入方向，单独取组仅 51.8%，只作旁证。1200 帧：本口径 52.9%、换组 41%、换组命中 52.5%。与上游算法独立，可对照参考；开奖后自动复核并记账。</p>
       </article>
       <div class="bi-side">
         <div class="bi-block">
@@ -638,6 +639,6 @@
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=39"></script>
+<script src="assets/app.js?v=40"></script>
 </body>
 </html>
