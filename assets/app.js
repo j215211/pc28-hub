@@ -33,7 +33,7 @@
     pred: { data: null, market: 'oe', loading: false },
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
-    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '' } },
+    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
     scratch: { enabled: null, issue: '', layer: null, modalLayer: null },
     sim: {
       data: null, loading: false, timer: null,
@@ -2729,6 +2729,13 @@
     const done = h.rows.length >= h.total;
     more.disabled = h.loading || done;
     more.textContent = done ? '已全部加载' : (h.loading ? '加载中…' : '加载更多');
+    const clearBtn = $('#rhHistoryClear');
+    if (clearBtn) {
+      clearBtn.hidden = !(state.user && state.user.role === 'admin');
+      clearBtn.disabled = h.loading || h.clearing || !h.total;
+      clearBtn.classList.toggle('is-armed', !!h.armed);
+      clearBtn.textContent = h.clearing ? '清空中…' : (h.armed ? '再点确认' : '清空历史');
+    }
   }
 
   async function loadRhythmHistory(reset) {
@@ -2752,6 +2759,51 @@
     } finally {
       h.loading = false;
       renderRhythmHistory();
+    }
+  }
+
+  /** 管理员清空当前玩法的节奏历史；两次点击确认，避免误触 */
+  async function clearRhythmHistory() {
+    const h = state.rhythm.history;
+    if (!state.user || state.user.role !== 'admin' || h.loading || h.clearing) return;
+    if (!h.armed) {
+      h.armed = true;
+      renderRhythmHistory();
+      if (h.clearTimer) clearTimeout(h.clearTimer);
+      h.clearTimer = setTimeout(() => {
+        h.armed = false;
+        h.clearTimer = null;
+        renderRhythmHistory();
+      }, 4000);
+      toast('再次点击「再点确认」清空当前玩法的历史记录');
+      return;
+    }
+    if (h.clearTimer) { clearTimeout(h.clearTimer); h.clearTimer = null; }
+    h.armed = false;
+    h.clearing = true;
+    renderRhythmHistory();
+    try {
+      const res = await fetch('/api/admin/rhythm/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ market: rhythmHistKey(), confirm: 'CLEAR' }),
+      });
+      let d = null;
+      try { d = await res.json(); } catch (e) { /* ignore */ }
+      if (!res.ok || !d || d.ok === false) {
+        throw new Error((d && d.msg) || ('HTTP ' + res.status));
+      }
+      h.page = 0;
+      h.total = 0;
+      h.rows = [];
+      toast('已清空 ' + (d.cleared || 0) + ' 条历史记录，本期推荐会继续自动入账');
+      // 清掉服务端节奏缓存并重载，让账本统计同步归零
+      await loadRhythm(true);
+    } catch (e) {
+      toast('清空失败：' + e.message, 'error');
+    } finally {
+      h.clearing = false;
+      loadRhythmHistory(true);
     }
   }
 
@@ -3180,6 +3232,7 @@
       if ($('#userPopName')) $('#userPopName').textContent = name;
       if ($('#userPopRole')) $('#userPopRole').textContent = (d.user.role === 'admin' ? '管理员' : '普通用户') + ' · ID ' + d.user.id;
       if ($('#userAdmin')) $('#userAdmin').hidden = d.user.role !== 'admin';
+      if (state.rhythm.history.open) renderRhythmHistory();
     } catch (e) { /* 页面守卫已处理，静默 */ }
   }
 
@@ -3486,6 +3539,8 @@
     if (rhBack) rhBack.addEventListener('click', () => setRhythmHistory(false));
     const rhMore = $('#rhHistoryMore');
     if (rhMore) rhMore.addEventListener('click', () => loadRhythmHistory(false));
+    const rhClear = $('#rhHistoryClear');
+    if (rhClear) rhClear.addEventListener('click', clearRhythmHistory);
 
     // 模拟投注：历史弹框
     const simHistBtn = $('#simHistoryBtn');

@@ -513,7 +513,9 @@ async function handleAdmin(req, res, p, u) {
   }
   if (p === '/api/admin/rhythm/clear' && method === 'POST') {
     const body = await readBody(req);
-    return sendJSON(res, 200, admin.clearRhythm(body, actor, req));
+    const r = admin.clearRhythm(body, actor, req);
+    formulas.resetRhythmCache();
+    return sendJSON(res, 200, r);
   }
   if (p === '/api/admin/builtin' && method === 'GET') {
     return sendJSON(res, 200, formulas.builtinAdmin({

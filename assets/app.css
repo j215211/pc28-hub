@@ -1539,6 +1539,13 @@ body.is-modal-open { overflow: hidden; }
 }
 .rh-back:hover, .rh-more:hover { background: rgba(46, 230, 214, .16); }
 .rh-more:disabled { opacity: .4; cursor: default; }
+.rh-clear {
+  flex: none; padding: 3px 9px; border-radius: 5px; font-size: 9.5px; cursor: pointer;
+  color: #ffb4b4; background: rgba(255, 96, 96, .08); border: 1px solid rgba(255, 96, 96, .3);
+}
+.rh-clear:hover { background: rgba(255, 96, 96, .18); }
+.rh-clear:disabled { opacity: .4; cursor: default; }
+.rh-clear.is-armed { color: #fff; background: rgba(224, 64, 64, .85); border-color: #ff8585; }
 .rh-title { flex: none; font-size: 11px; font-weight: 600; color: #d7e6fa; }
 .rh-count { flex: 1 1 auto; text-align: right; font-size: 9px; color: var(--dim); white-space: nowrap; }
 .rh-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
