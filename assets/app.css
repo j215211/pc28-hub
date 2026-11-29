@@ -2109,3 +2109,50 @@ body.is-modal-open { overflow: hidden; }
   .sim-modal { max-height: 90vh; }
   .sim-hist-table { min-width: 820px; }
 }
+
+/* ---------- 开奖刮奖图层 ---------- */
+.draw-body { position: relative; }
+.scratch-layer {
+  position: absolute; inset: 0; z-index: 5; overflow: hidden;
+  border-radius: 10px; background: #0e1d31; cursor: crosshair;
+  transition: opacity .32s ease;
+  -webkit-user-select: none; user-select: none;
+}
+.scratch-layer[hidden] { display: none; }
+.scratch-layer.is-revealed { opacity: 0; pointer-events: none; }
+.scratch-layer .sc-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.sc-skip {
+  position: absolute; right: 8px; bottom: 8px; z-index: 2;
+  padding: 3px 9px; border-radius: 6px; font-size: 10px; cursor: pointer;
+  color: #9fc4ea; background: rgba(6, 16, 29, .74); border: 1px solid rgba(88, 158, 255, .3);
+}
+.sc-skip:hover { color: #eafffd; border-color: rgba(46, 230, 214, .5); }
+
+/* ---------- 新一期开奖弹框 ---------- */
+.draw-modal-mask { z-index: 86; }
+.draw-modal { width: min(600px, 100%); }
+.draw-modal-body { padding-top: 12px; }
+.draw-modal-meta {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  padding: 2px 4px 2px; font-size: 11px; color: var(--muted);
+}
+.draw-modal-meta span:first-child {
+  font-family: var(--font-num); font-size: 13px; color: var(--cyan); letter-spacing: .04em;
+}
+.draw-modal .draw-body { gap: 24px; justify-content: center; padding: 8px 6px 16px; }
+.draw-modal .ball { width: 76px; height: 76px; font-size: 34px; }
+.draw-modal .sum-block { min-width: 96px; padding-left: 20px; }
+.draw-modal .sum-value { font-size: 54px; }
+.draw-modal .result-tags { flex-direction: row; margin-left: 0; align-items: center; gap: 8px; }
+.draw-modal .tag { min-width: 62px; padding: 6px 12px; font-size: 12px; }
+.draw-modal .pred-note { margin-top: 4px; }
+
+@media (max-width: 760px) {
+  .draw-modal { width: 100%; }
+  .draw-modal .draw-body { gap: 14px; padding: 6px 2px 12px; }
+  .draw-modal .ball { width: 58px; height: 58px; font-size: 26px; }
+  .draw-modal .sum-block { min-width: 0; padding-left: 12px; }
+  .draw-modal .sum-value { font-size: 42px; }
+  .draw-modal .tag { min-width: 0; padding: 4px 10px; font-size: 11px; }
+  .draw-modal-meta { font-size: 10px; }
+}

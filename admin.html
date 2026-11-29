@@ -664,7 +664,7 @@
       <!-- 显示与算法 -->
       <section class="tab-panel" data-panel="algos">
         <div class="aalert info show" style="margin-bottom:14px">
-          卡片开关控制大屏各模块显隐，保存后大屏下一轮刷新自动收起空行并重排；算法开关停用后，该算法立即退出共识 / 双组 / 规律分析 / 推演与前台展示，历史数据仍保留，可随时恢复。
+          卡片开关控制大屏各模块显隐，保存后大屏下一轮刷新自动收起空行并重排；开奖互动开关控制最新开奖与开奖弹框的刮奖图层；算法开关停用后，该算法立即退出共识 / 双组 / 规律分析 / 推演与前台展示，历史数据仍保留，可随时恢复。
         </div>
 
         <section class="set-section">
@@ -729,6 +729,21 @@
               <div class="switch-row">
                 <div class="sr-main"><b>开奖明细</b><span>历史开奖记录与筛选分页</span></div>
                 <label class="pswitch"><input type="checkbox" data-key="card_draw_history"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-section" style="margin-top:14px">
+          <div class="set-head">
+            <div><h4>开奖互动</h4><p>刮奖图层开启后，最新开奖与开奖弹框的号码会被遮盖，需手动刮开</p></div>
+            <span class="badge b-gray">INTERACT</span>
+          </div>
+          <div class="set-body">
+            <div class="afield full">
+              <div class="switch-row">
+                <div class="sr-main"><b>最新开奖刮奖图层</b><span>开启后最新开奖号码与和值被刮奖图层覆盖；新一期开奖弹框同样隐藏号码，需刮开或点击「直接显示」</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="draw_scratch_enabled"><span class="track"><span class="thumb"></span></span></label>
               </div>
             </div>
           </div>

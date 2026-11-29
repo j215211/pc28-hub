@@ -34,6 +34,7 @@
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
     rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '' } },
+    scratch: { enabled: null, issue: '', layer: null, modalLayer: null },
     sim: {
       data: null, loading: false, timer: null,
       history: { open: false, tab: 'sessions', lane: 'all', page: 0, total: 0, rows: [], loading: false, error: '' },
@@ -291,6 +292,8 @@
     toggle($('#formulaTablePanel'), on('formula_detail'));
     toggle($('#drawHistoryPanel'), on('draw_history'));
 
+    applyScratchSetting(settings ? settings.drawScratch : true);
+
     const sig = [builtin, projection]
       .concat(rowA.map(([k]) => on(k)))
       .concat(rowB.map(([k]) => on(k)))
@@ -304,6 +307,201 @@
           if (ch && ch.getDom() && ch.getDom().offsetParent !== null) ch.resize();
         });
       });
+    }
+  }
+
+  /* ---------------- 开奖刮奖图层 ---------------- */
+  /**
+   * 在 layer 上挂一块可刮开画布：拖动擦除，清除率超过阈值或点「直接显示」后淡出。
+   * 返回控制器 { reveal(), reset(), done(), destroy() }，同一 layer 重复挂载会先销毁旧控制器。
+   */
+  function scratchSetup(layer, label) {
+    if (!layer) return null;
+    if (layer.__sc) layer.__sc.destroy();
+    const canvas = layer.querySelector('canvas');
+    if (!canvas) return null;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    let dpr = 1, w = 0, h = 0, drawing = false, done = false, moves = 0, last = null;
+    layer.hidden = false;
+    layer.classList.remove('is-revealed');
+
+    function paint() {
+      const rect = layer.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = rect.width;
+      h = rect.height;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#24405f');
+      g.addColorStop(.5, '#15283e');
+      g.addColorStop(1, '#0b1828');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      // 斜纹
+      ctx.save();
+      ctx.strokeStyle = 'rgba(126, 176, 240, .09)';
+      ctx.lineWidth = 1;
+      for (let x = -h; x < w + h; x += 14) {
+        ctx.beginPath();
+        ctx.moveTo(x, h);
+        ctx.lineTo(x + h, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+      // 颗粒
+      ctx.fillStyle = 'rgba(190, 220, 255, .08)';
+      for (let i = 0; i < 80; i++) ctx.fillRect(Math.random() * w, Math.random() * h, 1.3, 1.3);
+      // 文案
+      const cx = w / 2, cy = h / 2;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(216, 236, 255, .92)';
+      ctx.font = '600 13px "Noto Sans SC", "PingFang SC", system-ui, sans-serif';
+      ctx.fillText(label || '刮开开奖结果', cx, cy - 2);
+      ctx.fillStyle = 'rgba(126, 162, 205, .88)';
+      ctx.font = '10px "Noto Sans SC", "PingFang SC", system-ui, sans-serif';
+      ctx.fillText('按住拖动刮开 · 新一期自动覆盖', cx, cy + 18);
+    }
+
+    function erase(e) {
+      const rect = canvas.getBoundingClientRect();
+      const p = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const r = Math.max(16, Math.min(w, h) * 0.16);
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      if (last) {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 1)';
+        ctx.lineWidth = r * 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(last.x, last.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }
+      last = p;
+    }
+
+    function cleared() {
+      if (!canvas.width || !canvas.height) return 0;
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const step = Math.max(6, Math.round(10 * dpr));
+      let n = 0, c = 0;
+      for (let y = 0; y < canvas.height; y += step) {
+        for (let x = 0; x < canvas.width; x += step) {
+          n++;
+          if (img[(y * canvas.width + x) * 4 + 3] < 40) c++;
+        }
+      }
+      return n ? c / n : 0;
+    }
+
+    function finish() {
+      if (done) return;
+      done = true;
+      layer.classList.add('is-revealed');
+      setTimeout(() => { if (done) layer.hidden = true; }, 340);
+    }
+
+    function onDown(e) {
+      if (done) return;
+      drawing = true;
+      last = null;
+      if (canvas.setPointerCapture) {
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
+      erase(e);
+      e.preventDefault();
+    }
+    function onMove(e) {
+      if (!drawing || done) return;
+      erase(e);
+      moves++;
+      if (moves % 9 === 0 && cleared() > 0.46) finish();
+      e.preventDefault();
+    }
+    function onUp() {
+      if (!drawing) return;
+      drawing = false;
+      last = null;
+      if (!done && cleared() > 0.42) finish();
+    }
+    const onSkip = (e) => { e.preventDefault(); e.stopPropagation(); finish(); };
+
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onUp);
+    const skip = layer.querySelector('.sc-skip');
+    if (skip) skip.addEventListener('click', onSkip);
+    const ro = ('ResizeObserver' in window) ? new ResizeObserver(() => { if (!done) paint(); }) : null;
+    if (ro) ro.observe(layer);
+
+    paint();
+
+    const sc = {
+      reveal: finish,
+      done: () => done,
+      reset() {
+        done = false;
+        drawing = false;
+        last = null;
+        moves = 0;
+        layer.classList.remove('is-revealed');
+        layer.hidden = false;
+        paint();
+      },
+      destroy() {
+        if (ro) ro.disconnect();
+        canvas.removeEventListener('pointerdown', onDown);
+        canvas.removeEventListener('pointermove', onMove);
+        canvas.removeEventListener('pointerup', onUp);
+        canvas.removeEventListener('pointercancel', onUp);
+        if (skip) skip.removeEventListener('click', onSkip);
+        layer.__sc = null;
+        layer.hidden = true;
+      },
+    };
+    layer.__sc = sc;
+    return sc;
+  }
+
+  function applyScratchSetting(on) {
+    const en = on !== false;
+    const prev = state.scratch.enabled;
+    state.scratch.enabled = en;
+    const rev = $('#drawModalReveal');
+    if (rev) rev.hidden = !en;
+    if (!en) {
+      if (state.scratch.layer) { state.scratch.layer.destroy(); state.scratch.layer = null; }
+      if (state.scratch.modalLayer) { state.scratch.modalLayer.destroy(); state.scratch.modalLayer = null; }
+      const layer = $('#latestScratch');
+      if (layer) layer.hidden = true;
+      const ml = $('#drawModalScratch');
+      if (ml) ml.hidden = true;
+    } else if (prev === false) {
+      // 重新开启：让最新一期重新盖住
+      state.scratch.issue = '';
+      const ml = $('#drawModalScratch');
+      if (ml) ml.hidden = true;
+    }
+  }
+
+  function syncLatestScratch(latest) {
+    const layer = $('#latestScratch');
+    if (!layer) return;
+    if (!state.scratch.enabled) { layer.hidden = true; return; }
+    const issue = String(latest.issue);
+    if (state.scratch.issue !== issue || !layer.__sc) {
+      state.scratch.issue = issue;
+      state.scratch.layer = scratchSetup(layer, '刮开本期开奖号码');
     }
   }
 
@@ -334,6 +532,7 @@
     $('#latestTail').textContent = latest.tail;
     if (d && d.stats && d.stats.today) $('#todayCount').textContent = d.stats.today.count + ' 期';
     if (d) $('#totalCount').textContent = fmtInt(d.meta.coverage.total);
+    syncLatestScratch(latest);
   }
 
   function renderCountdownMeta(meta) {
@@ -2804,6 +3003,53 @@
     setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
   }
 
+  /* ---------------- 新一期开奖弹框 ---------------- */
+  function showDrawModal(latest) {
+    if (!latest || !latest.num) return;
+    const m = $('#drawModal');
+    if (!m) return;
+    $('#drawModalSub').textContent = 'NEW DRAW · 第 ' + latest.issue + ' 期';
+    $('#dmIssue').textContent = '第 ' + latest.issue + ' 期';
+    $('#dmTime').textContent = clipTime(latest.time, true);
+    const balls = $$('#dmBalls .ball');
+    latest.num.forEach((n, i) => { if (balls[i]) balls[i].textContent = n; });
+    $('#dmSum').textContent = latest.sum;
+    $('#dmSumSub').textContent = (latest.big ? '大区（14-27）' : '小区（0-13）') + ' · 尾数 ' + latest.tail;
+    $('#dmTags').innerHTML =
+      '<span class="tag ' + (latest.big ? 'tag-big' : 'tag-small') + '">' + (latest.big ? '大' : '小') + '</span>' +
+      '<span class="tag ' + (latest.odd ? 'tag-odd' : 'tag-even') + '">' + (latest.odd ? '单' : '双') + '</span>';
+
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-modal-open');
+    requestAnimationFrame(() => m.classList.add('show'));
+    setTimeout(() => { if (!m.hidden) m.classList.add('show'); }, 30);
+
+    const rev = $('#drawModalReveal');
+    if (rev) rev.hidden = !state.scratch.enabled;
+    const layer = $('#drawModalScratch');
+    if (state.scratch.modalLayer) { state.scratch.modalLayer.destroy(); state.scratch.modalLayer = null; }
+    if (state.scratch.enabled && layer) {
+      layer.hidden = false;
+      requestAnimationFrame(() => {
+        if (!m.hidden) state.scratch.modalLayer = scratchSetup(layer, '刮开本期开奖号码');
+      });
+    } else if (layer) {
+      layer.hidden = true;
+    }
+  }
+
+  function closeDrawModal() {
+    const m = $('#drawModal');
+    if (!m) return;
+    m.classList.remove('show');
+    m.setAttribute('aria-hidden', 'true');
+    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
+    if (state.scratch.modalLayer) { state.scratch.modalLayer.destroy(); state.scratch.modalLayer = null; }
+    const others = $$('.pred-modal-mask').some((x) => x !== m && !x.hidden && x.classList.contains('show'));
+    if (!others) document.body.classList.remove('is-modal-open');
+  }
+
   /* ---------------- 账号入口 ---------------- */
   async function loadUser() {
     try {
@@ -2847,8 +3093,8 @@
       const newIssue = live.latestIssue && state.lastIssue && String(live.latestIssue) !== String(state.lastIssue);
       if (newIssue) {
         state.lastIssue = String(live.latestIssue);
-        toast('新一期开奖：第 ' + live.latestIssue + ' 期');
         await loadOverview(true);
+        showDrawModal(live.latest || (state.overview && state.overview.latest));
         await loadHistory(1, { flash: true });
         loadFormulas(false);
         loadSim(true);
@@ -3056,6 +3302,8 @@
       if (rhythmModal && !rhythmModal.hidden) closeRhythmModal();
       const simModalEl = $('#simModal');
       if (simModalEl && !simModalEl.hidden) closeSimHistory();
+      const drawModalEsc = $('#drawModal');
+      if (drawModalEsc && !drawModalEsc.hidden) closeDrawModal();
     });
 
     // 对错趋势比对弹框
@@ -3160,6 +3408,16 @@
     }
     const simHistMore = $('#simHistMore');
     if (simHistMore) simHistMore.addEventListener('click', () => loadSimHistory(false));
+
+    // 新一期开奖弹框
+    const drawCloseBtn = $('#drawModalClose');
+    if (drawCloseBtn) drawCloseBtn.addEventListener('click', closeDrawModal);
+    const drawModalEl = $('#drawModal');
+    if (drawModalEl) drawModalEl.addEventListener('click', (e) => { if (e.target === drawModalEl) closeDrawModal(); });
+    const drawRevealBtn = $('#drawModalReveal');
+    if (drawRevealBtn) drawRevealBtn.addEventListener('click', () => {
+      if (state.scratch.modalLayer) state.scratch.modalLayer.reveal();
+    });
 
     // 算法方案：手动刷新 / 切换榜单
     $('#fpSync').addEventListener('click', async function () {

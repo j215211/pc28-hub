@@ -82,6 +82,7 @@ function publicSettings() {
   return {
     drawSyncEnabled: !!s.draw_sync_enabled,
     drawSyncInterval: s.draw_sync_interval,
+    drawScratch: !!s.draw_scratch_enabled,
     formulaSyncEnabled: !!s.formula_sync_enabled,
     formulaRefreshInterval: s.formula_refresh_interval,
     marketCloseEnabled: !!s.market_close_enabled,

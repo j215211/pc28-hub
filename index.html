@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=38">
+<link rel="stylesheet" href="assets/app.css?v=39">
 </head>
 <body>
 
@@ -101,7 +101,7 @@
         </div>
       </header>
 
-      <div class="draw-body">
+      <div class="draw-body" id="drawBody">
         <div class="balls" id="balls">
           <div class="ball-slot"><span class="ball">-</span></div>
           <div class="ball-slot"><span class="ball">-</span></div>
@@ -116,6 +116,11 @@
 
         <div class="result-tags" id="resultTags">
           <span class="tag tag-muted">——</span>
+        </div>
+
+        <div class="scratch-layer" id="latestScratch" hidden>
+          <canvas class="sc-canvas" aria-hidden="true"></canvas>
+          <button type="button" class="sc-skip" aria-label="直接显示开奖号码">直接显示</button>
         </div>
       </div>
 
@@ -760,7 +765,46 @@
   </div>
 </div>
 
+<!-- 新一期开奖弹框 -->
+<div class="pred-modal-mask draw-modal-mask" id="drawModal" hidden>
+  <div class="pred-modal draw-modal" role="dialog" aria-modal="true" aria-labelledby="drawModalTitle">
+    <header class="pred-head">
+      <div class="pred-title">
+        <h3 id="drawModalTitle">新一期开奖</h3>
+        <p id="drawModalSub">NEW DRAW RESULT</p>
+      </div>
+      <div class="pred-head-actions">
+        <button type="button" class="pred-refresh" id="drawModalReveal">直接显示</button>
+        <button type="button" class="pred-close" id="drawModalClose" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="draw-modal-body">
+      <div class="draw-modal-meta">
+        <span id="dmIssue">第 —— 期</span>
+        <span id="dmTime">——</span>
+      </div>
+      <div class="draw-body draw-modal-draw" id="drawModalDraw">
+        <div class="balls" id="dmBalls">
+          <div class="ball-slot"><span class="ball">-</span></div>
+          <div class="ball-slot"><span class="ball">-</span></div>
+          <div class="ball-slot"><span class="ball">-</span></div>
+        </div>
+        <div class="sum-block">
+          <span class="sum-label">和值 SUM</span>
+          <span class="sum-value" id="dmSum">--</span>
+          <span class="sum-sub" id="dmSumSub">——</span>
+        </div>
+        <div class="result-tags" id="dmTags"></div>
+        <div class="scratch-layer" id="drawModalScratch" hidden>
+          <canvas class="sc-canvas" aria-hidden="true"></canvas>
+        </div>
+      </div>
+      <p class="pred-note" id="drawModalNote">开奖结果以本站入库数据为准；刮奖图层可在后台「显示与算法 → 开奖互动」中关闭。</p>
+    </div>
+  </div>
+</div>
+
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=52"></script>
+<script src="assets/app.js?v=53"></script>
 </body>
 </html>
