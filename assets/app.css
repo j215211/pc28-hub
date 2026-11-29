@@ -1457,6 +1457,28 @@ body.is-modal-open { overflow: hidden; }
 }
 @keyframes rhythm-skel { to { background-position: -120% 0; } }
 .rhythm-tabs { margin-top: 10px; }
+.rhythm-summary {
+  flex: none; display: flex; flex-direction: column; gap: 6px; margin-top: 8px;
+  padding: 8px 11px 9px; border-radius: 10px;
+  background: rgba(6, 14, 26, .58); border: 1px solid rgba(88, 158, 255, .14);
+}
+.rhythm-summary[hidden] { display: none !important; }
+.rs-states { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.rs-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 9px; color: var(--dim); }
+.rs-chip b {
+  font-family: var(--font-num); font-size: 11px; font-weight: 600; color: #dff3ff;
+  font-variant-numeric: tabular-nums;
+}
+.rs-chip.is-zero { opacity: .42; }
+.rs-votes { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 9.5px; color: var(--dim); }
+.rs-votes[hidden] { display: none !important; }
+.rs-votes .rsv { white-space: nowrap; }
+.rs-votes .rsv b {
+  font-family: var(--font-num); font-size: 10.5px; font-weight: 600; color: #eaf4ff;
+  font-variant-numeric: tabular-nums;
+}
+.rs-votes .rsv.is-hot b { color: #ffd08a; }
+.rs-votes .rsv.is-hot { color: rgba(244, 196, 106, .8); }
 .rhythm-ledger {
   flex: none; margin-top: 10px; padding: 9px 11px 8px; border-radius: 10px;
   background: rgba(9, 20, 37, .62); border: 1px solid rgba(46, 230, 214, .16);

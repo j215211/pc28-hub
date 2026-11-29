@@ -2289,6 +2289,7 @@
     if (!silent) {
       $('#rhythmCards').innerHTML = '<div class="rhythm-skel"></div><div class="rhythm-skel"></div><div class="rhythm-skel"></div>';
       $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">正在分析算法命中节奏…</td></tr></tbody>';
+      $('#rhythmSummary').hidden = true;
       $('#rhythmFoot').innerHTML = '';
       $('#rhythmVotes').hidden = true;
     }
@@ -2442,6 +2443,57 @@
 
   // 状态语义权重：越热越靠前（降序 = 升温 → 样本少）
   const RHYTHM_STATE_RANK = { '升温': 5, '偏热': 4, '稳定': 3, '偏冷': 2, '降温': 1, '样本少': 0 };
+  const RHYTHM_STATE_ORDER = ['升温', '偏热', '稳定', '偏冷', '降温', '样本少'];
+  const RHYTHM_VOTE_KEYS = { oe: ['单', '双'], bs: ['大', '小'], combo: ['大单', '大双', '小单', '小双'] };
+
+  function rhythmStateCls(state) {
+    if (state === '升温' || state === '偏热') return 'is-hot';
+    if (state === '降温' || state === '偏冷') return 'is-cold';
+    return state === '稳定' ? 'is-steady' : 'is-low';
+  }
+
+  /** 统计条：状态分布（升温/偏热…）+ 下期票型（全体 / 升温偏热子集） */
+  function renderRhythmSummary(d, mk) {
+    const box = $('#rhythmSummary');
+    if (!box) return;
+    const rows = (mk && mk.rows) || [];
+    if (!rows.length) { box.hidden = true; return; }
+    box.hidden = false;
+
+    const counts = {};
+    rows.forEach((x) => { counts[x.state] = (counts[x.state] || 0) + 1; });
+    $('#rsStates').innerHTML = RHYTHM_STATE_ORDER.map((s) => {
+      const n = counts[s] || 0;
+      return '<span class="rs-chip' + (n ? '' : ' is-zero') + '">' +
+        '<span class="rt-state ' + rhythmStateCls(s) + '">' + s + '</span><b>' + n + '</b></span>';
+    }).join('');
+
+    const keys = RHYTHM_VOTE_KEYS[mk.key] || [];
+    const tally = (filter) => {
+      const t = {};
+      keys.forEach((k) => { t[k] = 0; });
+      let n = 0;
+      rows.forEach((x) => {
+        if (!x.ready || !filter(x) || t[x.pred] == null) return;
+        t[x.pred]++;
+        n++;
+      });
+      return { t, n };
+    };
+    const all = tally(() => true);
+    const hot = tally((x) => x.state === '升温' || x.state === '偏热');
+    const cells = (t) => keys.map((k) => k + ' <b>' + t[k] + '</b>').join(' · ');
+    const votes = $('#rsVotes');
+    if (!keys.length) { votes.hidden = true; return; }
+    votes.hidden = false;
+    votes.innerHTML =
+      (all.n
+        ? '<span class="rsv">全体已发布 <b>' + all.n + '</b> 个：' + cells(all.t) + '</span>'
+        : '<span class="rsv">全体：待上游发布下期</span>') +
+      (hot.n
+        ? '<span class="rsv is-hot">升温 / 偏热 <b>' + hot.n + '</b> 个：' + cells(hot.t) + '</span>'
+        : '<span class="rsv is-hot">升温 / 偏热：暂无已发布样本</span>');
+  }
 
   function rhythmSortRows(rows) {
     const sort = state.rhythm.sort || { key: '', dir: 'desc' };
@@ -2488,9 +2540,7 @@
       '<th>近10</th><th>近20</th><th>近30</th><th>常态/10期</th>' +
       '<th>当前连势</th><th>峰值中/错</th><th>下期</th></tr></thead>';
     const body = list.map((x, i) => {
-      const stateCls = x.state === '升温' || x.state === '偏热' ? 'is-hot'
-        : x.state === '降温' || x.state === '偏冷' ? 'is-cold'
-        : x.state === '稳定' ? 'is-steady' : 'is-low';
+      const stateCls = rhythmStateCls(x.state);
       const scoreCls = x.score == null ? '' : x.score >= 55 ? 'is-good' : x.score < 48 ? 'is-bad' : '';
       const winCell = (hits, rate, win) => x.n < win
         ? '<td class="rt-num is-empty">—</td>'
@@ -2641,6 +2691,7 @@
     $$('#rhythmTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === r.market));
     $('#rhythmHistory').hidden = !hist;
     $('#rhythmCards').hidden = hist;
+    $('#rhythmSummary').hidden = hist;
     $('#rhythmVotes').hidden = hist;
     $('#rhythmScroll').hidden = hist;
     $('#rhythmFoot').hidden = hist;
@@ -2653,6 +2704,7 @@
     const mk = d.markets && d.markets[r.market];
     if (!mk) {
       $('#rhythmCards').innerHTML = '';
+      $('#rhythmSummary').hidden = true;
       $('#rhythmVotes').hidden = true;
       $('#rhythmLedger').hidden = true;
       $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">该玩法暂无可分析数据</td></tr></tbody>';
@@ -2661,6 +2713,7 @@
     }
     renderRhythmCards(d);
     renderRhythmLedger(d);
+    renderRhythmSummary(d, mk);
     renderRhythmVotes(d, mk);
     renderRhythmTable(d, mk);
     renderRhythmFoot(d, mk);
