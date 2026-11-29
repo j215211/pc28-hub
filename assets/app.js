@@ -2277,6 +2277,7 @@
   const RHYTHM_MODE = {
     top3: '节奏前三多数票',
     wide: '全池多数票',
+    cluster: '形态簇投票',
     tilt: '强票倾斜',
     base: '结构底',
   };
@@ -2332,6 +2333,21 @@
       : ' · 指纹无剔除';
   }
 
+  /** 方向卡片副标题：簇投票时给出簇数/最大簇/纠正结果，否则给出原多数票口径 */
+  function rhythmDirSub(x, poolLabel) {
+    const cnt = x.counts || {};
+    const cntTxt = Object.keys(cnt).map((k) => k + ' ' + cnt[k]).join(' · ');
+    let sub;
+    if (x.cluster) {
+      const c = x.cluster;
+      sub = '指纹后 ' + x.pool + ' 个算法 · 形态簇 ' + c.n + ' 个（合并 ' + c.merged + ' 个同型算法）· 簇票 ' + cntTxt +
+        (c.changed ? ' · 已纠正多数票 ' + escHtml(c.base) + '→' + escHtml(x.pred) : ' · 与多数票一致');
+    } else {
+      sub = poolLabel + ' ' + x.pool + ' 个算法：' + cntTxt;
+    }
+    return sub + rhythmGateText(x.gate);
+  }
+
   function renderRhythmCards(d) {
     const oe = d.recommend && d.recommend.oe;
     const bs = d.recommend && d.recommend.bs;
@@ -2340,29 +2356,21 @@
 
     if (oe) {
       const ready = !!oe.pred;
-      const cnt = oe.counts || {};
-      const cntTxt = Object.keys(cnt).map((k) => k + ' ' + cnt[k]).join(' · ');
       list.push(rhythmCardHtml({
         label: '最优单双 · ' + RHYTHM_MODE[oe.mode],
         main: ready ? escHtml(oe.pred) : '待发布',
         wait: !ready,
-        sub: ready
-          ? '节奏前三 ' + oe.pool + ' 个算法：' + cntTxt + rhythmGateText(oe.gate)
-          : '上游尚未发布下期预测',
+        sub: ready ? rhythmDirSub(oe, '节奏前三') : '上游尚未发布下期预测',
         bt: rhythmBtText(oe.backtest, '全池'),
       }));
     }
     if (bs) {
       const ready = !!bs.pred;
-      const cnt = bs.counts || {};
-      const cntTxt = Object.keys(cnt).map((k) => k + ' ' + cnt[k]).join(' · ');
       list.push(rhythmCardHtml({
         label: '最优大小 · ' + RHYTHM_MODE[bs.mode],
         main: ready ? escHtml(bs.pred) : '待发布',
         wait: !ready,
-        sub: ready
-          ? '指纹后全池 ' + bs.pool + ' 个算法：' + cntTxt + rhythmGateText(bs.gate)
-          : '上游尚未发布下期预测',
+        sub: ready ? rhythmDirSub(bs, '指纹后全池') : '上游尚未发布下期预测',
         bt: rhythmBtText(bs.backtest, '单算法最佳'),
       }));
     }
@@ -2515,36 +2523,49 @@
         : '<span class="rsv is-hot">升温 / 偏热：暂无已发布样本</span>');
   }
 
+  // 各可排序列的取值；null 恒排末尾，不随升降序翻转
+  const RHYTHM_SORT_VAL = {
+    score: (x) => (x.score == null ? null : x.score),
+    recover: (x) => (x.recover == null ? null : x.recover),
+    // 指纹按离散度排：成串（>1.35）→ 交替 → 零星（<0.65），与徽标顺序一致
+    finger: (x) => (x.disp == null ? null : x.disp),
+    // 连势带符号：连中为正、连错为负
+    streak: (x) => (x.streak && x.streak.len
+      ? (x.streak.dir === 'hit' ? x.streak.len : -x.streak.len)
+      : null),
+  };
+
   function rhythmSortRows(rows) {
     const sort = state.rhythm.sort || { key: '', dir: 'desc' };
-    if (sort.key !== 'state' && sort.key !== 'score') return rows;
+    const key = sort.key;
+    if (key !== 'state' && !RHYTHM_SORT_VAL[key]) return rows;
     const dir = sort.dir === 'asc' ? 1 : -1;
     return rows.slice().sort((a, b) => {
-      if (sort.key === 'score') {
-        const av = a.score == null ? null : a.score;
-        const bv = b.score == null ? null : b.score;
-        // 无评分恒排末尾，不随升降序翻转
+      if (key === 'state') {
+        const ar = RHYTHM_STATE_RANK[a.state] == null ? -1 : RHYTHM_STATE_RANK[a.state];
+        const br = RHYTHM_STATE_RANK[b.state] == null ? -1 : RHYTHM_STATE_RANK[b.state];
+        if (ar !== br) return (ar - br) * dir;
+      } else {
+        const av = RHYTHM_SORT_VAL[key](a);
+        const bv = RHYTHM_SORT_VAL[key](b);
         if (av == null || bv == null) {
           if (av == null && bv == null) return (b.n || 0) - (a.n || 0);
           return av == null ? 1 : -1;
         }
         if (av !== bv) return (av - bv) * dir;
-      } else {
-        const ar = RHYTHM_STATE_RANK[a.state] == null ? -1 : RHYTHM_STATE_RANK[a.state];
-        const br = RHYTHM_STATE_RANK[b.state] == null ? -1 : RHYTHM_STATE_RANK[b.state];
-        if (ar !== br) return (ar - br) * dir;
       }
       return (b.n || 0) - (a.n || 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     });
   }
 
-  function rhythmSortHead(key, label) {
+  function rhythmSortHead(key, label, title) {
     const sort = state.rhythm.sort || {};
     const on = sort.key === key;
     const aria = on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none';
     const arrow = on ? (sort.dir === 'asc' ? '↑' : '↓') : '↕';
-    return '<th aria-sort="' + aria + '"><button type="button" class="rt-sort' + (on ? ' is-on' : '') +
-      '" data-sort="' + key + '" title="点击切换升/降序">' + label +
+    return '<th aria-sort="' + aria + '"' + (title ? ' title="' + title + '"' : '') +
+      '><button type="button" class="rt-sort' + (on ? ' is-on' : '') +
+      '" data-sort="' + key + '" title="点击切换升/降序' + (title ? ' · ' + title : '') + '">' + label +
       '<span class="rt-arrow' + (on ? ' is-on' : '') + '">' + arrow + '</span></button></th>';
   }
 
@@ -2563,9 +2584,10 @@
       '<th>近20 <span class="rt-th-sub">中/错</span></th>' +
       '<th>近30 <span class="rt-th-sub">中/错</span></th>' +
       '<th title="最近 50 个 10 期窗口的平均中/错数">常态/10期</th>' +
-      '<th title="最近 120 期：错后下一期回中的比例；副值为平均连错长度">错后回补</th>' +
-      '<th title="近 120 期错律指纹：10 期块错数离散度（成串/交替/零星）与当前连错分位">节奏指纹</th>' +
-      '<th>当前连势</th><th>峰值中/错</th><th>下期</th></tr></thead>';
+      rhythmSortHead('recover', '错后回补', '按错后回补率排序；副值为平均连错长度') +
+      rhythmSortHead('finger', '节奏指纹', '按错律离散度排序：成串 → 交替 → 零星') +
+      rhythmSortHead('streak', '当前连势', '按连势排序：连中为正、连错为负') +
+      '<th>峰值中/错</th><th>下期</th></tr></thead>';
     const body = list.map((x, i) => {
       const stateCls = rhythmStateCls(x.state);
       const scoreCls = x.score == null ? '' : x.score >= 55 ? 'is-good' : x.score < 48 ? 'is-bad' : '';
