@@ -2574,7 +2574,9 @@
     const r = state.rhythm;
     const bt = d.backtest || {};
     const parts = [];
-    parts.push('共 ' + mk.counts.total + ' 个算法 · 可复核 ' + mk.counts.verified +
+    const split = r.market === 'oe' ? '单双' : r.market === 'bs' ? '大小' : '';
+    parts.push('上游组合算法 ' + mk.counts.total + ' 个' + (split ? '（拆分' + split + '）' : '') +
+      ' · 可复核 ' + mk.counts.verified +
       ' 个 · 已发布下期 ' + mk.counts.ready + ' 个' +
       (mk.siteNextIssue ? ' · 上游已到 ' + mk.siteNextIssue + ' 期' : ''));
     if (r.market === 'oe' && bt.oe) {
