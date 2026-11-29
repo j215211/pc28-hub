@@ -2136,6 +2136,47 @@
     $('#rhythmCards').innerHTML = list.join('');
   }
 
+  function rhythmIssueShort(issue) {
+    const s = String(issue || '');
+    return s.length > 4 ? s.slice(-4) : s;
+  }
+
+  function renderRhythmLedger(d) {
+    const box = $('#rhythmLedger');
+    if (!box) return;
+    const key = state.rhythm.market === 'combo' ? 'dg' : state.rhythm.market;
+    const led = d.ledger && d.ledger.markets && d.ledger.markets[key];
+    if (!led || !led.summary) {
+      box.hidden = true;
+      return;
+    }
+    const s = led.summary;
+    box.hidden = false;
+    $('#rlDim').textContent = s.name || '';
+    $('#rlRate').textContent = s.hitRate == null ? '—' : s.hitRate + '%';
+    $('#rlSub').textContent = s.settled
+      ? '已复核 ' + s.settled + ' 期 · 命中 ' + s.hits + ' 期 · 待开奖 ' + s.pending + ' 期'
+      : '推荐已入账，等待开奖复核';
+    $('#rlRecent').textContent = s.recentHitRate == null ? '—' : s.recentHitRate + '%';
+    $('#rlRecentSub').textContent = s.recent ? s.recentHits + ' / ' + s.recent + ' 期' : '暂无复核';
+    const streak = s.streak || {};
+    $('#rlStreak').textContent = streak.dir && streak.len
+      ? (streak.dir === 'hit' ? '连中 ' : '连错 ') + streak.len
+      : '—';
+    $('#rlBestHit').textContent = String(s.bestHit || 0);
+    $('#rlBestHitSub').textContent = s.bestHitIssue ? '期号 ' + rhythmIssueShort(s.bestHitIssue) : '暂无';
+    $('#rlBestMiss').textContent = String(s.bestMiss || 0);
+    $('#rlBestMissSub').textContent = s.bestMissIssue ? '期号 ' + rhythmIssueShort(s.bestMissIssue) : '暂无';
+    const chips = (led.recent || []).map((rec) => {
+      const cls = rec.settled ? (rec.hit ? 'is-hit' : 'is-miss') : 'is-pend';
+      const mark = rec.settled ? (rec.hit ? '中' : '错') : '待';
+      const title = rec.issue + ' · ' + rec.pick + (rec.settled && rec.actual ? ' → ' + rec.actual : '');
+      return '<span class="rl-chip ' + cls + '" title="' + escHtml(title) + '">' +
+        '<i>' + rhythmIssueShort(rec.issue) + '</i><b>' + escHtml(rec.pick) + '</b>' + mark + '</span>';
+    }).join('');
+    $('#rlChips').innerHTML = chips || '<span class="rt-wait">本期推荐入账后显示</span>';
+  }
+
   function renderRhythmVotes(d, mk) {
     const box = $('#rhythmVotes');
     if (state.rhythm.market !== 'combo' || !d.recommend || !d.recommend.dg) {
@@ -2240,11 +2281,13 @@
     if (!mk) {
       $('#rhythmCards').innerHTML = '';
       $('#rhythmVotes').hidden = true;
+      $('#rhythmLedger').hidden = true;
       $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">该玩法暂无可分析数据</td></tr></tbody>';
       $('#rhythmFoot').innerHTML = '';
       return;
     }
     renderRhythmCards(d);
+    renderRhythmLedger(d);
     renderRhythmVotes(d, mk);
     renderRhythmTable(d, mk);
     renderRhythmFoot(d, mk);

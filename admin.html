@@ -386,6 +386,30 @@
           </div>
           <div class="apager" id="logPager"></div>
         </article>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>节奏账本 __rhythm</h3><p>RHYTHM LEDGER · 规律分析推荐独立入账 · 开奖后复核</p></div>
+            <div class="head-side">
+              <span class="badge b-blue" id="rhythmAllRate">累计 —</span>
+              <span class="badge b-blue" id="rhythmAllRecent">近30 —</span>
+              <span class="badge b-green" id="rhythmAllBest">最长连中 0 / 连错 0</span>
+              <button type="button" class="abtn abtn-line abtn-sm" id="rhythmRefreshBtn">刷新</button>
+              <button type="button" class="abtn abtn-danger abtn-sm" id="rhythmClearBtn">清空节奏记录</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="a-table">
+              <thead>
+                <tr><th>期号</th><th>记录时间</th><th>单双</th><th>大小</th><th>双组</th><th>和值</th><th>命中</th><th>复核时间</th></tr>
+              </thead>
+              <tbody id="rhythmBody">
+                <tr><td colspan="8" class="empty-row">加载中…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="apager" id="rhythmPager"></div>
+        </article>
       </section>
 
       <!-- 内置共识 -->
@@ -892,6 +916,6 @@
 </div>
 
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-<script src="assets/admin.js?v=16"></script>
+<script src="assets/admin.js?v=17"></script>
 </body>
 </html>

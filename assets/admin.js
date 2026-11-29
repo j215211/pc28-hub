@@ -60,6 +60,7 @@
     users: { page: 1, limit: 20, q: '', status: 'all', role: 'all' },
     codes: { page: 1, limit: 20, q: '', status: 'all' },
     logs: { page: 1, limit: 25, market: 'all', result: 'all', q: '' },
+    rhythmLog: { page: 1, limit: 20 },
     builtin: { page: 1, limit: 20 },
     settings: null,
     syncLog: [],
@@ -758,6 +759,70 @@
     }
   }
 
+  /* ---------------- 节奏独立账本 __rhythm ---------------- */
+  async function loadRhythmLedger() {
+    const q = state.rhythmLog;
+    try {
+      const d = await apiGet('rhythm', { page: q.page, limit: q.limit });
+      const s = d.stats || {};
+      const m = s.markets || {};
+      const recent = ['oe', 'bs', 'dg'].reduce((acc, k) => {
+        const x = m[k] || {};
+        acc.hits += Number(x.recentHits) || 0;
+        acc.total += Number(x.recent) || 0;
+        return acc;
+      }, { hits: 0, total: 0 });
+      $('#rhythmAllRate').textContent = '累计 ' + (s.hitRate == null ? '—' : s.hitRate + '%');
+      $('#rhythmAllRecent').textContent = '近30 ' +
+        (recent.total ? Math.round((recent.hits / recent.total) * 1000) / 10 + '%' : '—');
+      $('#rhythmAllBest').textContent = '最长连中 ' + (s.bestHit || 0) + ' / 连错 ' + (s.bestMiss || 0);
+      const body = $('#rhythmBody');
+      if (!d.rows.length) {
+        body.innerHTML = '<tr><td colspan="8" class="empty-row">尚无节奏推荐记录（打开大屏「规律分析」后自动入账）</td></tr>';
+      } else {
+        body.innerHTML = d.rows.map((r) => {
+          const mk = r.markets || {};
+          const badges = [];
+          if (r.hits) badges.push('<span class="badge b-green">中 ' + r.hits + '</span>');
+          const miss = Math.max(0, (r.settledCount || 0) - (r.hits || 0));
+          if (miss) badges.push('<span class="badge b-red">错 ' + miss + '</span>');
+          if (r.pendingCount) badges.push('<span class="badge b-amber">待 ' + r.pendingCount + '</span>');
+          return '<tr>' +
+            '<td class="mono">' + esc(r.issue) + '</td>' +
+            '<td class="mono muted">' + esc(r.at || '—') + '</td>' +
+            '<td>' + logMarketCell(mk.oe) + '</td>' +
+            '<td>' + logMarketCell(mk.bs) + '</td>' +
+            '<td>' + logMarketCell(mk.dg) + '</td>' +
+            '<td class="num">' + (r.sum == null ? '—' : r.sum) + '</td>' +
+            '<td>' + (badges.join(' ') || '<span class="muted">—</span>') + '</td>' +
+            '<td class="mono muted">' + (r.settledAt ? fmtDT(r.settledAt) : '—') + '</td>' +
+            '</tr>';
+        }).join('');
+      }
+      renderPager($('#rhythmPager'), d.page, d.pages, (p) => { q.page = p; loadRhythmLedger(); });
+    } catch (e) {
+      toast('节奏账本加载失败：' + e.message, 'error');
+    }
+  }
+
+  async function clearRhythmLedger() {
+    const ok = await askConfirm({
+      title: '清空节奏账本',
+      msg: '将删除独立账本 __rhythm 中的全部推荐与连势记录（不影响本站共识账本与开奖数据），操作不可恢复。',
+      okText: '清空',
+      word: 'CLEAR',
+    });
+    if (!ok) return;
+    try {
+      const r = await apiPost('rhythm/clear', { market: 'all', confirm: 'CLEAR' });
+      toast('已清理 ' + r.cleared + ' 条节奏记录');
+      loadRhythmLedger();
+      loadOverview(true);
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
   /* ---------------- 内置共识 ---------------- */
 
   async function loadBuiltin() {
@@ -1394,7 +1459,7 @@
     if (tab === 'overview') loadOverview();
     else if (tab === 'users') loadUsers();
     else if (tab === 'codes') loadCodes();
-    else if (tab === 'logs') loadLogs();
+    else if (tab === 'logs') { loadLogs(); loadRhythmLedger(); }
     else if (tab === 'builtin') loadBuiltin();
     else if (tab === 'mail') { loadSettings().then(() => { loadMailStatus(); if ($('#mailPreviewState')) $('#mailPreviewState').textContent = '尚未预览'; }); }
     else if (tab === 'settings') { loadSettings(); }
@@ -1574,6 +1639,8 @@
       if (pjCache) renderProjectionAdmin(pjCache);
     });
     $('#logClearBtn').addEventListener('click', clearLogs);
+    $('#rhythmRefreshBtn').addEventListener('click', () => { state.rhythmLog.page = 1; loadRhythmLedger(); });
+    $('#rhythmClearBtn').addEventListener('click', clearRhythmLedger);
 
     // 设置
     $('#settingsForm').addEventListener('submit', saveSettings);

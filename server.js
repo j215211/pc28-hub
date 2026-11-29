@@ -38,6 +38,7 @@ const store = require('./lib/store');
 const analyze = require('./lib/analyze');
 const formulas = require('./lib/formulaService');
 const predictionLog = require('./lib/predictionLog');
+const rhythmLog = require('./lib/rhythmLog');
 const settings = require('./lib/settings');
 const market = require('./lib/market');
 const auth = require('./lib/auth');
@@ -490,6 +491,16 @@ async function handleAdmin(req, res, p, u) {
     const body = await readBody(req);
     return sendJSON(res, 200, admin.clearPredictions(body, actor, req));
   }
+  if (p === '/api/admin/rhythm' && method === 'GET') {
+    return sendJSON(res, 200, admin.rhythm({
+      market: q.get('market') || 'all', result: q.get('result') || 'all',
+      q: q.get('q') || '', page: q.get('page'), limit: q.get('limit'),
+    }));
+  }
+  if (p === '/api/admin/rhythm/clear' && method === 'POST') {
+    const body = await readBody(req);
+    return sendJSON(res, 200, admin.clearRhythm(body, actor, req));
+  }
   if (p === '/api/admin/builtin' && method === 'GET') {
     return sendJSON(res, 200, formulas.builtinAdmin({
       limit: q.get('limit'), offset: q.get('offset'),
@@ -876,6 +887,7 @@ async function main() {
   store.load();
   formulas.load();
   predictionLog.load();
+  rhythmLog.load();
   auth.purgeSessions();
 
   const args = process.argv.slice(2);
