@@ -34,6 +34,10 @@
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
     rhythm: { data: null, market: 'oe', loading: false, timer: null, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '' } },
+    sim: {
+      data: null, loading: false, timer: null,
+      history: { open: false, tab: 'sessions', lane: 'all', page: 0, total: 0, rows: [], loading: false, error: '' },
+    },
   };
 
   /* ---------------- 工具 ---------------- */
@@ -2469,6 +2473,300 @@
     setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
   }
 
+  /* ---------------- 模拟积分投注 ---------------- */
+  function simSigned(n) {
+    const v = Number(n) || 0;
+    return (v > 0 ? '+' : v < 0 ? '-' : '') + fmtInt(Math.abs(v));
+  }
+
+  function simPickHtml(pick, pair) {
+    if (!pick) return '<span class="sl-wait">等待推荐</span>';
+    if (!pair) return escHtml(pick);
+    return String(pick).split('+').map(escHtml).join('<span class="sl-plus">+</span>');
+  }
+
+  function simGauge(profit, tp, sl) {
+    if (!tp && !sl) return '<div class="sim-gauge is-off"><span>止损止盈未启用</span></div>';
+    const total = (tp || 0) + (sl || 0);
+    const zero = total ? (sl || 0) / total * 100 : 50;
+    let left = zero;
+    let width = 0;
+    let cls = '';
+    if (profit >= 0 && tp > 0) {
+      width = Math.min(profit / tp, 1) * (100 - zero);
+      left = zero;
+      cls = 'is-up';
+    } else if (profit < 0 && sl > 0) {
+      width = Math.min(-profit / sl, 1) * zero;
+      left = zero - width;
+      cls = 'is-down';
+    }
+    return '<div class="sim-gauge" title="左端止损 / 右端止盈">' +
+      '<span class="sg-zero" style="left:' + zero.toFixed(1) + '%"></span>' +
+      (width > 0 ? '<span class="sg-fill ' + cls + '" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"></span>' : '') +
+      '<span class="sg-tick sg-sl"></span><span class="sg-tick sg-tp"></span>' +
+    '</div>';
+  }
+
+  function simLaneHtml(l, c) {
+    const s = l.session;
+    const p = l.pending;
+    const profit = s ? Number(s.profit) || 0 : 0;
+    const cls = profit > 0 ? 'is-up' : profit < 0 ? 'is-down' : '';
+    const modeTxt = c.modeName + (c.stakeMode === 'loss'
+      ? ' · 连错 ' + l.lossStreak + ' ×' + (Math.round(Number(l.nextMult) * 100) / 100)
+      : '');
+    return '<article class="sim-lane">' +
+      '<div class="sl-head">' +
+        '<div class="sl-title"><b>' + escHtml(l.sourceName) + '</b><span class="sl-dim">' + escHtml(l.marketName) + '</span></div>' +
+        '<span class="sl-seq">' + (s ? ('第 ' + s.seq + ' 轮') : '待开赛') + '</span>' +
+      '</div>' +
+      '<div class="sl-balance">' +
+        '<b>' + fmtInt(s ? s.balance : c.startPoints) + '</b>' +
+        '<span class="sl-profit ' + cls + '">' + (s ? simSigned(s.profit) : '—') + '</span>' +
+      '</div>' +
+      '<div class="sl-bet">' +
+        '<span class="sl-pick' + (l.market === 'dg' ? ' is-pair' : '') + '">' + simPickHtml(p && p.pick, l.market === 'dg') + '</span>' +
+        '<span class="sl-stake">' + (p ? fmtInt(p.stake) + ' 分' : '—') + '</span>' +
+        '<span class="sl-odds">' + (p ? '@' + Number(p.odds).toFixed(2) : '') + '</span>' +
+      '</div>' +
+      simGauge(profit, c.takeProfit, c.stopLoss) +
+      '<div class="sl-bars">' +
+        '<span>止损 ' + (c.stopLoss ? '-' + fmtInt(c.stopLoss) : '关闭') + '</span>' +
+        '<span>止盈 ' + (c.takeProfit ? '+' + fmtInt(c.takeProfit) : '关闭') + '</span>' +
+      '</div>' +
+      '<div class="sl-foot">' +
+        '<span>' + (s ? (s.rounds + ' 注 · ' + s.wins + ' 中 ' + s.losses + ' 错') : '尚无结算') + '</span>' +
+        '<span>' + modeTxt + '</span>' +
+      '</div>' +
+      '<div class="sl-foot sl-foot-sub">' +
+        '<span>峰值 ' + (s ? simSigned(s.peakProfit) : '—') + '</span>' +
+        '<span>回撤 ' + (s && s.maxDrawdown ? '-' + fmtInt(s.maxDrawdown) : '0') + '</span>' +
+        '<span>' + (p ? ('#' + p.issue) : '待落注') + '</span>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function renderSimKpis(d) {
+    const t = d.totals || {};
+    const cum = t.cum || {};
+    const cls = (v) => (v > 0 ? 'is-up' : v < 0 ? 'is-down' : '');
+    $('#simKpis').innerHTML =
+      '<div class="sim-kpi"><span>总权益</span><b>' + fmtInt(t.balance) + '</b><i>初始 ' + fmtInt(t.start) + '</i></div>' +
+      '<div class="sim-kpi"><span>当前轮盈亏</span><b class="' + cls(t.profit) + '">' + simSigned(t.profit) + '</b><i>按已结算注单</i></div>' +
+      '<div class="sim-kpi"><span>本轮峰值</span><b class="' + cls(t.peakProfit) + '">' + simSigned(t.peakProfit) + '</b><i>权益曲线最高点</i></div>' +
+      '<div class="sim-kpi"><span>累计会话</span><b>' + fmtInt(cum.sessions) + '</b><i>进行中 ' + fmtInt(cum.activeSessions) + ' 轮</i></div>' +
+      '<div class="sim-kpi"><span>累计投注</span><b>' + fmtInt(cum.settled) + ' 注</b><i>命中率 ' + (cum.hitRate == null ? '—' : cum.hitRate + '%') + '</i></div>' +
+      '<div class="sim-kpi"><span>待结算</span><b>' + fmtInt(t.pending) + ' 注</b><i>开奖后自动复核</i></div>';
+  }
+
+  function simBetResult(hit) {
+    if (hit === true) return '<span class="sim-res is-hit">命中</span>';
+    if (hit === false) return '<span class="sim-res is-miss">未中</span>';
+    return '<span class="sim-res is-pend">待结算</span>';
+  }
+
+  function renderSimRecent(d) {
+    const body = $('#simRecentTable tbody');
+    if (!body) return;
+    const rows = d.recent || [];
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="8" class="sim-empty">等待首注结算…</td></tr>';
+      return;
+    }
+    body.innerHTML = rows.map((r) => {
+      const cls = r.profit > 0 ? 'is-up' : r.profit < 0 ? 'is-down' : '';
+      return '<tr>' +
+        '<td class="sim-c-issue">' + escHtml(r.issue) + '</td>' +
+        '<td class="sim-c-lane">' + escHtml(r.laneName) + '</td>' +
+        '<td><span class="sl-pick' + (r.market === 'dg' ? ' is-pair' : ' is-one') + '">' + simPickHtml(r.pick, r.market === 'dg') + '</span></td>' +
+        '<td>' + fmtInt(r.stake) + '</td>' +
+        '<td>' + Number(r.odds).toFixed(2) + '</td>' +
+        '<td>' + simBetResult(r.hit) + '</td>' +
+        '<td class="' + cls + '">' + simSigned(r.profit) + '</td>' +
+        '<td>' + (r.balanceAfter == null ? '—' : fmtInt(r.balanceAfter)) + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function renderSim(d) {
+    const panel = $('#simPanel');
+    if (!panel) return;
+    const on = !!(d && d.enabled);
+    panel.hidden = !on;
+    if (!on) return;
+    $('#simIssue').textContent = d.targetIssue || '——';
+    const st = $('#simStatus');
+    if (st) {
+      const has = (d.lanes || []).length > 0;
+      st.className = 'fp-status ' + (has ? 'is-ok' : 'is-lag');
+      st.innerHTML = '<i class="dot"></i><span></span>';
+      st.lastElementChild.textContent = has ? ('运行中 · ' + d.lanes.length + ' 赛道') : '后台尚未启用赛道';
+    }
+    renderSimKpis(d);
+    const lanes = $('#simLanes');
+    if (lanes) {
+      lanes.innerHTML = (d.lanes || []).length
+        ? d.lanes.map((l) => simLaneHtml(l, d.config)).join('')
+        : '<div class="sim-empty">后台「模拟投注」中尚未勾选参与赛道。</div>';
+    }
+    renderSimRecent(d);
+    const note = $('#simRecentNote');
+    if (note && d.updated) note.textContent = '按结算倒序 · 更新 ' + d.updated;
+    const sel = $('#simLaneSel');
+    if (sel && d.catalog && sel.options.length !== d.catalog.length + 1) {
+      const cur = sel.value || 'all';
+      sel.innerHTML = '<option value="all">全部赛道</option>' +
+        d.catalog.map((l) => '<option value="' + escHtml(l.key) + '">' + escHtml(l.label) + '</option>').join('');
+      sel.value = Array.prototype.some.call(sel.options, (o) => o.value === cur) ? cur : 'all';
+    }
+  }
+
+  async function loadSim(silent) {
+    const s = state.sim;
+    if (s.loading) return;
+    s.loading = true;
+    try {
+      const d = await api({ action: 'sim' });
+      s.data = d;
+      renderSim(d);
+    } catch (e) {
+      if (!silent) {
+        const st = $('#simStatus');
+        if (st) {
+          st.className = 'fp-status is-err';
+          st.innerHTML = '<i class="dot"></i><span></span>';
+          st.lastElementChild.textContent = '模拟数据加载失败';
+        }
+      }
+    } finally {
+      s.loading = false;
+    }
+  }
+
+  /* ---- 模拟投注历史弹框 ---- */
+  function simHistHead(tab) {
+    if (tab === 'bets') {
+      return '<thead><tr><th>期号</th><th>时间</th><th>赛道</th><th>投注</th><th>积分</th><th>赔率</th>' +
+        '<th>开奖</th><th>实际</th><th>结果</th><th>盈亏</th><th>余额</th></tr></thead>';
+    }
+    return '<thead><tr><th>轮次</th><th>赛道</th><th>开始</th><th>结束</th><th>积分起→止</th><th>盈亏</th>' +
+      '<th>峰值</th><th>回撤</th><th>注数</th><th>结束原因</th></tr></thead>';
+  }
+
+  function simHistSessionRow(r) {
+    const cls = r.profit > 0 ? 'is-up' : r.profit < 0 ? 'is-down' : '';
+    const end = r.status === 'active'
+      ? '<span class="sim-res is-run">进行中</span>'
+      : '<span class="sim-res is-end">' + escHtml(r.endName || '已结束') + '</span>';
+    return '<tr>' +
+      '<td class="sim-c-issue">第 ' + r.seq + ' 轮</td>' +
+      '<td class="sim-c-lane">' + escHtml(r.laneName) + '</td>' +
+      '<td>' + escHtml(r.startedAt || '—') + '</td>' +
+      '<td>' + escHtml(r.endedAt || '—') + '</td>' +
+      '<td class="sim-c-num">' + fmtInt(r.startPoints) + ' → ' + fmtInt(r.balance) + '</td>' +
+      '<td class="' + cls + '">' + simSigned(r.profit) + '</td>' +
+      '<td class="' + cls + '">' + simSigned(r.peakProfit) + '</td>' +
+      '<td>' + (r.maxDrawdown ? '-' + fmtInt(r.maxDrawdown) : '0') + '</td>' +
+      '<td>' + r.rounds + ' 注 <i class="sim-dim">(' + r.wins + ' 中)</i></td>' +
+      '<td>' + end + '</td>' +
+    '</tr>';
+  }
+
+  function simHistBetRow(r) {
+    const cls = r.profit > 0 ? 'is-up' : r.profit < 0 ? 'is-down' : '';
+    return '<tr>' +
+      '<td class="sim-c-issue">' + escHtml(r.issue) + '</td>' +
+      '<td>' + escHtml(r.at || '—') + '</td>' +
+      '<td class="sim-c-lane">' + escHtml(r.laneName) + '</td>' +
+      '<td><span class="sl-pick' + (r.market === 'dg' ? ' is-pair' : ' is-one') + '">' + simPickHtml(r.pick, r.market === 'dg') + '</span></td>' +
+      '<td>' + fmtInt(r.stake) + '</td>' +
+      '<td>' + Number(r.odds).toFixed(2) + '</td>' +
+      '<td>' + (r.sum == null ? '—' : r.sum) + '</td>' +
+      '<td>' + escHtml(r.actual || '—') + '</td>' +
+      '<td>' + simBetResult(r.hit) + '</td>' +
+      '<td class="' + cls + '">' + (r.profit == null ? '—' : simSigned(r.profit)) + '</td>' +
+      '<td>' + (r.balanceAfter == null ? '—' : fmtInt(r.balanceAfter)) + '</td>' +
+    '</tr>';
+  }
+
+  function renderSimHistory() {
+    const h = state.sim.history;
+    const table = $('#simHistTable');
+    if (!table) return;
+    $$('#simTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === h.tab));
+    const isBets = h.tab === 'bets';
+    const cols = isBets ? 11 : 10;
+    $('#simHistoryNote').textContent = isBets
+      ? '投注明细按结算倒序（待结算置顶）：注额、赔率、开奖与盈亏均按本站开奖复核，不做事后补录。'
+      : '会话记录：每轮独立积分，触发止盈 / 止损 / 轮数上限后结束，并按配置自动开启下一轮。';
+    $('#simHistCount').textContent = h.error
+      ? '加载失败'
+      : (h.total ? '已加载 ' + h.rows.length + ' / ' + h.total + ' 条' : '暂无记录');
+    let body;
+    if (h.loading && !h.rows.length) {
+      body = '<tbody><tr><td colspan="' + cols + '" class="sim-empty">正在读取记录…</td></tr></tbody>';
+    } else if (h.error) {
+      body = '<tbody><tr><td colspan="' + cols + '" class="sim-empty">加载失败：' + escHtml(h.error) + '</td></tr></tbody>';
+    } else if (!h.rows.length) {
+      body = '<tbody><tr><td colspan="' + cols + '" class="sim-empty">' +
+        (isBets ? '暂无投注记录，首注落定后自动累积' : '暂无会话记录，赛道开赛后自动生成') + '</td></tr></tbody>';
+    } else {
+      body = '<tbody>' + h.rows.map(isBets ? simHistBetRow : simHistSessionRow).join('') + '</tbody>';
+    }
+    table.innerHTML = simHistHead(h.tab) + body;
+    const more = $('#simHistMore');
+    const done = h.rows.length >= h.total;
+    more.disabled = h.loading || done;
+    more.textContent = done ? '已全部加载' : (h.loading ? '加载中…' : '加载更多');
+  }
+
+  async function loadSimHistory(reset) {
+    const h = state.sim.history;
+    if (h.loading) return;
+    if (reset) { h.page = 0; h.total = 0; h.rows = []; }
+    h.error = '';
+    h.loading = true;
+    renderSimHistory();
+    try {
+      const action = h.tab === 'bets' ? 'sim/history' : 'sim/sessions';
+      const d = await api({ action, lane: h.lane, page: h.page + 1, limit: 20 });
+      h.page = d.page || (h.page + 1);
+      h.total = d.total || 0;
+      h.rows = reset ? (d.rows || []) : h.rows.concat(d.rows || []);
+    } catch (e) {
+      h.error = e.message;
+    } finally {
+      h.loading = false;
+      renderSimHistory();
+    }
+  }
+
+  function openSimHistory(tab) {
+    const m = $('#simModal');
+    if (!m) return;
+    const h = state.sim.history;
+    if (tab) h.tab = tab;
+    h.page = 0; h.total = 0; h.rows = []; h.error = '';
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-modal-open');
+    requestAnimationFrame(() => m.classList.add('show'));
+    setTimeout(() => m.classList.add('show'), 40);
+    renderSimHistory();
+    loadSimHistory(true);
+  }
+
+  function closeSimHistory() {
+    const m = $('#simModal');
+    if (!m) return;
+    m.classList.remove('show');
+    m.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('is-modal-open');
+    state.sim.history.open = false;
+    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
+  }
+
   /* ---------------- 账号入口 ---------------- */
   async function loadUser() {
     try {
@@ -2516,6 +2814,7 @@
         await loadOverview(true);
         await loadHistory(1, { flash: true });
         loadFormulas(false);
+        loadSim(true);
         setTimeout(() => loadFormulas(false), 9000);
       } else if (live.latestIssue) {
         state.lastIssue = String(live.latestIssue);
@@ -2536,6 +2835,7 @@
   function schedulePoll() {
     clearInterval(state.pollTimer);
     clearInterval(state.formula.timer);
+    clearInterval(state.sim.timer);
     if (state.auto) {
       state.pollTimer = setInterval(() => {
         if (document.hidden) return;
@@ -2544,6 +2844,10 @@
       state.formula.timer = setInterval(() => {
         if (document.hidden) return;
         loadFormulas(false);
+      }, 30000);
+      state.sim.timer = setInterval(() => {
+        if (document.hidden) return;
+        loadSim(true);
       }, 30000);
     }
   }
@@ -2713,6 +3017,8 @@
       if (!$('#trendModal').hidden) closeTrendModal();
       const rhythmModal = $('#rhythmModal');
       if (rhythmModal && !rhythmModal.hidden) closeRhythmModal();
+      const simModalEl = $('#simModal');
+      if (simModalEl && !simModalEl.hidden) closeSimHistory();
     });
 
     // 对错趋势比对弹框
@@ -2769,6 +3075,43 @@
     const rhMore = $('#rhHistoryMore');
     if (rhMore) rhMore.addEventListener('click', () => loadRhythmHistory(false));
 
+    // 模拟投注：历史弹框
+    const simHistBtn = $('#simHistoryBtn');
+    if (simHistBtn) simHistBtn.addEventListener('click', () => openSimHistory('sessions'));
+    const simCloseBtn = $('#simClose');
+    if (simCloseBtn) simCloseBtn.addEventListener('click', closeSimHistory);
+    const simModal = $('#simModal');
+    if (simModal) {
+      simModal.addEventListener('click', (e) => { if (e.target === simModal) closeSimHistory(); });
+    }
+    const simRefreshBtn = $('#simRefresh');
+    if (simRefreshBtn) simRefreshBtn.addEventListener('click', () => {
+      loadSim(true);
+      loadSimHistory(true);
+    });
+    const simTabs = $('#simTabs');
+    if (simTabs) {
+      simTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-tab]');
+        if (!btn || state.sim.history.tab === btn.dataset.tab) return;
+        state.sim.history.tab = btn.dataset.tab;
+        state.sim.history.page = 0;
+        state.sim.history.total = 0;
+        state.sim.history.rows = [];
+        renderSimHistory();
+        loadSimHistory(true);
+      });
+    }
+    const simLaneSel = $('#simLaneSel');
+    if (simLaneSel) {
+      simLaneSel.addEventListener('change', () => {
+        state.sim.history.lane = simLaneSel.value || 'all';
+        loadSimHistory(true);
+      });
+    }
+    const simHistMore = $('#simHistMore');
+    if (simHistMore) simHistMore.addEventListener('click', () => loadSimHistory(false));
+
     // 算法方案：手动刷新 / 切换榜单
     $('#fpSync').addEventListener('click', async function () {
       const btn = this;
@@ -2816,6 +3159,7 @@
       await loadOverview();
       await loadHistory(1);
       loadFormulas(false);
+      loadSim(true);
       pollLive();
       schedulePoll();
     } catch (e) {

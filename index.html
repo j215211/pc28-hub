@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=36">
+<link rel="stylesheet" href="assets/app.css?v=37">
 </head>
 <body>
 
@@ -272,6 +272,36 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <!-- 模拟积分投注：多算法独立赛程 · 动态下注 · 止损止盈 -->
+  <section class="panel sim-panel" id="simPanel">
+    <div class="panel-bracket"></div>
+    <header class="panel-head sim-head">
+      <div>
+        <h2>模拟积分投注 <span class="dg-tag">SIM</span></h2>
+        <p class="sub" id="simSub">多算法独立赛程 · 动态积分下注 · 止损止盈 · 结束后自动续轮</p>
+      </div>
+      <div class="sim-head-side">
+        <span class="fp-target">下期 <b id="simIssue">——</b></span>
+        <span class="fp-status is-loading" id="simStatus"><i class="dot"></i>同步中…</span>
+        <button class="fp-log" id="simHistoryBtn" type="button">会话记录</button>
+      </div>
+    </header>
+    <div class="sim-kpis" id="simKpis"></div>
+    <div class="sim-lanes" id="simLanes">
+      <div class="sim-empty">正在读取模拟赛道…</div>
+    </div>
+    <div class="sim-recent">
+      <div class="sim-recent-head"><span>最近投注</span><span class="dg-mini" id="simRecentNote">按结算倒序 · 仅本站模拟积分</span></div>
+      <div class="sim-recent-scroll">
+        <table class="sim-table" id="simRecentTable">
+          <thead><tr><th>期号</th><th>赛道</th><th>投注</th><th>积分</th><th>赔率</th><th>结果</th><th>盈亏</th><th>余额</th></tr></thead>
+          <tbody><tr><td colspan="8" class="sim-empty">等待首注…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <p class="dg-disclaimer">模拟积分仅用于策略对照，不可兑换，不涉及真实资金。每条赛道独立起赛，初始积分、下注策略、赔率、止损止盈与参与赛道均在后台「模拟投注」配置；触发止盈 / 止损 / 轮数上限后自动开启下一轮，历史会话与注单永久留档。</p>
   </section>
 
   <!-- 内置共识：四路历史匹配的可解释融合 -->
@@ -699,7 +729,38 @@
 
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
+<!-- 模拟投注记录弹框 -->
+<div class="pred-modal-mask" id="simModal" hidden>
+  <div class="pred-modal sim-modal" role="dialog" aria-modal="true" aria-labelledby="simTitle">
+    <header class="pred-head">
+      <div class="pred-title">
+        <h3 id="simTitle">模拟投注记录</h3>
+        <p>SIM LEDGER · 会话与注单 · 仅模拟积分</p>
+      </div>
+      <div class="pred-head-actions">
+        <button type="button" class="pred-refresh" id="simRefresh">刷新</button>
+        <button type="button" class="pred-close" id="simClose" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="pred-tabs sim-tabs" id="simTabs" role="group" aria-label="模拟投注记录切换">
+      <button type="button" data-tab="sessions" class="active">会话记录</button>
+      <button type="button" data-tab="bets">投注明细</button>
+    </div>
+    <div class="sim-hist-bar">
+      <label class="sim-lane-sel">赛道
+        <select id="simLaneSel"></select>
+      </label>
+      <span class="sim-hist-count" id="simHistCount">—</span>
+      <button type="button" class="rh-more" id="simHistMore">加载更多</button>
+    </div>
+    <div class="sim-hist-scroll">
+      <table class="sim-table sim-hist-table" id="simHistTable"></table>
+    </div>
+    <p class="pred-note" id="simHistoryNote">每轮会话独立结算：止盈 / 止损 / 轮数上限触发即结束并自动开启下一轮；只记录系统实时生成过的推荐，不做事后补录。</p>
+  </div>
+</div>
+
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=50"></script>
+<script src="assets/app.js?v=51"></script>
 </body>
 </html>

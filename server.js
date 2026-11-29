@@ -39,6 +39,7 @@ const analyze = require('./lib/analyze');
 const formulas = require('./lib/formulaService');
 const predictionLog = require('./lib/predictionLog');
 const rhythmLog = require('./lib/rhythmLog');
+const simBet = require('./lib/simBet');
 const settings = require('./lib/settings');
 const market = require('./lib/market');
 const auth = require('./lib/auth');
@@ -536,12 +537,37 @@ async function handleAdmin(req, res, p, u) {
     const pl = settings.payload();
     pl.mailTemplateDefault = mailer.DEFAULT_TEMPLATE;
     try { pl.algos = formulas.algoCatalog(); } catch (e) { pl.algos = null; }
+    try {
+      pl.sim = {
+        lanes: simBet.laneCatalog(),
+        stats: simBet.adminStats(),
+        recent: simBet.adminRecent(12),
+      };
+    } catch (e) { pl.sim = null; }
     return sendJSON(res, 200, pl);
   }
   if (p === '/api/admin/settings' && method === 'POST') {
     const body = await readBody(req);
     const r = settings.update(body.settings || body, actor);
     return sendJSON(res, 200, Object.assign({ ok: true, msg: '设置已保存' }, r));
+  }
+  if (p === '/api/admin/sim' && method === 'GET') {
+    return sendJSON(res, 200, {
+      ok: true,
+      stats: simBet.adminStats(),
+      recent: simBet.adminRecent(20),
+      lanes: simBet.laneCatalog(),
+      config: simBet.config(),
+    });
+  }
+  if (p === '/api/admin/sim/clear' && method === 'POST') {
+    const body = await readBody(req);
+    if (!body || String(body.confirm || '').toUpperCase() !== 'CLEAR') {
+      return sendJSON(res, 400, { ok: false, msg: '请输入 CLEAR 确认清空' });
+    }
+    const r = simBet.clearAll();
+    auth.audit(actor, 'sim.clear', 'sim', '清空注单 ' + r.bets + ' 条 / 会话 ' + r.sessions + ' 条', req);
+    return sendJSON(res, 200, Object.assign({ ok: true, msg: '模拟投注数据已清空' }, r));
   }
   if (p === '/api/admin/mail/status' && method === 'GET') {
     return sendJSON(res, 200, alerts.status());
@@ -754,6 +780,25 @@ async function route(req, res) {
           }));
         }
 
+        case 'sim':
+          return sendJSON(res, 200, simBet.payload());
+
+        case 'sim/history':
+          return sendJSON(res, 200, Object.assign({ ok: true }, simBet.historyBets({
+            lane: u.searchParams.get('lane') || 'all',
+            result: u.searchParams.get('result') || '',
+            page: parseInt(u.searchParams.get('page') || '1', 10) || 1,
+            limit: parseInt(u.searchParams.get('limit') || '20', 10) || 20,
+          })));
+
+        case 'sim/sessions':
+          return sendJSON(res, 200, Object.assign({ ok: true }, simBet.historySessions({
+            lane: u.searchParams.get('lane') || 'all',
+            status: u.searchParams.get('status') || '',
+            page: parseInt(u.searchParams.get('page') || '1', 10) || 1,
+            limit: parseInt(u.searchParams.get('limit') || '20', 10) || 20,
+          })));
+
         case 'sync': {
           const mst = market.state();
           if (mst.closed) {
@@ -911,6 +956,7 @@ async function main() {
   formulas.load();
   predictionLog.load();
   rhythmLog.load();
+  simBet.load();
   auth.purgeSessions();
 
   const args = process.argv.slice(2);

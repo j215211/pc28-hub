@@ -480,3 +480,26 @@
 .pj-detail-table th { font-size: 10px; }
 .pj-detail-table td { font-size: 11px; }
 .pj-detail-table em { font-style: normal; font-size: 9.5px; }
+/* 模拟投注 */
+.sim-lane-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.sim-lane-group { border: 1px solid rgba(88, 158, 255, .12); border-radius: 11px; background: rgba(6, 14, 27, .35); overflow: hidden; }
+.sim-lane-group-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px; background: rgba(13, 26, 46, .45); border-bottom: 1px solid rgba(88, 158, 255, .08);
+}
+.sim-lane-group-head b { font-size: 12.5px; }
+.sli-count { font-size: 10.5px; color: var(--dim, #7d8ca3); font-family: var(--font-num, monospace); }
+.sim-lane-items { display: grid; gap: 4px; padding: 8px 10px; }
+.sim-lane-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px;
+  background: rgba(6, 14, 27, .3); border: 1px solid transparent; cursor: pointer; transition: border-color .15s, background .15s;
+}
+.sim-lane-item:hover { border-color: rgba(46, 230, 214, .25); }
+.sim-lane-item input { accent-color: #2ee6d6; }
+.sim-lane-item .sli-name { flex: 1; font-size: 12px; color: #dbe9ff; }
+.sim-lane-item .sli-meta { font-size: 10px; color: var(--dim, #7d8ca3); }
+.sim-lane-item.is-off { opacity: .5; }
+.sim-pos { color: #8df0c8; }
+.sim-neg { color: #ff9cb0; }
+@media (max-width: 1100px) { .sim-lane-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 720px) { .sim-lane-grid { grid-template-columns: 1fr; } }

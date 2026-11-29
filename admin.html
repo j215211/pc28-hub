@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/auth.css?v=2">
-<link rel="stylesheet" href="assets/admin.css?v=8">
+<link rel="stylesheet" href="assets/admin.css?v=9">
 </head>
 <body class="admin-body">
 
@@ -63,6 +63,10 @@
       <button type="button" data-tab="algos">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="5" rx="1.6"/><rect x="4" y="11" width="16" height="4" rx="1.4"/><rect x="4" y="17" width="16" height="3" rx="1.2"/><path d="M7 6.5h.01M7 13h.01M7 18.5h.01"/></svg>
         显示与算法
+      </button>
+      <button type="button" data-tab="sim">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.6 9.5h3.6a1.9 1.9 0 0 1 0 3.8H9.9a1.9 1.9 0 0 0 0 3.8h4.2"/></svg>
+        模拟投注
       </button>
 
       <div class="nav-label">平台</div>
@@ -485,6 +489,174 @@
           </div>
           <div class="aalert info show" style="margin-top:10px">
             记录只保存聚合结论（双组覆盖、单双/大小倾向、覆盖估计），不保存任何上游算法名称与逐条预测。推演写入后不可改写；后续期数在上游发布前按票型衰减外推，开奖后自动逐期复核。
+          </div>
+        </article>
+      </section>
+
+      <!-- 模拟投注 -->
+      <section class="tab-panel" data-panel="sim">
+        <div class="aalert info show" style="margin-bottom:14px">
+          模拟积分投注仅用于验证算法表现，不涉及真实资金。系统按赛道（算法来源 × 玩法）在每期开奖前自动落注，开奖后按本站开奖复核；每轮会话独立起始积分，触发止盈 / 止损 / 轮数上限或爆仓后结束，并按「自动续轮」立即开启下一轮。所有设置保存后下一期落注生效，进行中的会话保留原起止。
+        </div>
+
+        <div class="grid-4">
+          <article class="stat cyan">
+            <div class="s-label"><span>累计投注</span><span class="badge b-blue">BETS</span></div>
+            <div class="s-value" id="simStatBets">—</div>
+            <div class="s-sub"><span>待结算 <b id="simStatPending">—</b> 注</span></div>
+          </article>
+          <article class="stat green">
+            <div class="s-label"><span>累计命中率</span><span class="badge b-green">HIT</span></div>
+            <div class="s-value" id="simStatHit">—</div>
+            <div class="s-sub"><span>命中 <b id="simStatWins">—</b> 注</span></div>
+          </article>
+          <article class="stat gold">
+            <div class="s-label"><span>累计盈亏</span><span class="badge b-amber">P/L</span></div>
+            <div class="s-value" id="simStatProfit">—</div>
+            <div class="s-sub"><span>投注额 <b id="simStatStaked">—</b></span></div>
+          </article>
+          <article class="stat blue">
+            <div class="s-label"><span>会话轮次</span><span class="badge b-blue">SESSIONS</span></div>
+            <div class="s-value" id="simStatSessions">—</div>
+            <div class="s-sub"><span>进行中 <b id="simStatActive">—</b> 轮</span></div>
+          </article>
+        </div>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>赛道开关</h3><p>LANES · 内置共识 / 规律分析 / 上游推荐 × 单双 / 大小 / 双组；勾选后立即参与模拟落注</p></div>
+            <div class="head-side">
+              <span class="badge b-gray" id="simLaneBadge">—</span>
+              <button type="button" class="abtn abtn-line abtn-sm" data-sim-lane-all>全开</button>
+              <button type="button" class="abtn abtn-line abtn-sm" data-sim-lane-none>全关</button>
+            </div>
+          </div>
+          <div class="set-body sim-lane-grid" id="simLaneList"><div class="a-empty">加载中…</div></div>
+        </article>
+
+        <section class="set-section mt">
+          <div class="set-head">
+            <div><h4>资金与下注策略</h4><p>每个赛道独立一轮会话；动态注额受单注上下限与权益百分比约束</p></div>
+          </div>
+          <div class="set-body">
+            <div class="afield full">
+              <div class="switch-row">
+                <div class="sr-main"><b>启用模拟投注</b><span>关闭后停止落注，仅保留已有注单的开奖复核。</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="sim_enabled"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <label for="set-sim_start_points">每轮起始积分</label>
+              <input class="ainput" id="set-sim_start_points" data-key="sim_start_points" type="number" min="100" max="10000000" step="100">
+              <p class="hint">每轮重置为该值，历史轮次独立留档。</p>
+            </div>
+            <div class="afield">
+              <label for="set-sim_stake_mode">下注策略</label>
+              <select class="ainput" id="set-sim_stake_mode" data-key="sim_stake_mode">
+                <option value="flat">固定注额</option>
+                <option value="loss">连错加倍</option>
+                <option value="balance">权益百分比</option>
+                <option value="conf">推荐强度</option>
+              </select>
+              <p class="hint">连错加倍：连错 n 期注额 × 倍数^ n；权益百分比：按当前权益占比；推荐强度：按推荐票型置信度放大。</p>
+            </div>
+            <div class="afield">
+              <label for="set-sim_base_stake">基础注额</label>
+              <input class="ainput" id="set-sim_base_stake" data-key="sim_base_stake" type="number" min="1" max="1000000">
+            </div>
+            <div class="afield">
+              <label for="set-sim_loss_mult">连错加倍倍数</label>
+              <input class="ainput" id="set-sim_loss_mult" data-key="sim_loss_mult" type="number" min="1" max="10" step="0.1">
+            </div>
+            <div class="afield">
+              <label for="set-sim_max_mult">倍数上限</label>
+              <input class="ainput" id="set-sim_max_mult" data-key="sim_max_mult" type="number" min="1" max="100">
+            </div>
+            <div class="afield">
+              <label for="set-sim_stake_pct">权益百分比（%）</label>
+              <input class="ainput" id="set-sim_stake_pct" data-key="sim_stake_pct" type="number" min="1" max="50" step="0.1">
+            </div>
+            <div class="afield">
+              <label for="set-sim_conf_span">推荐强度区间（%）</label>
+              <input class="ainput" id="set-sim_conf_span" data-key="sim_conf_span" type="number" min="5" max="100">
+              <p class="hint">置信度高于基线多少个百分点时注额翻倍。</p>
+            </div>
+            <div class="afield">
+              <label for="set-sim_min_stake">单注下限</label>
+              <input class="ainput" id="set-sim_min_stake" data-key="sim_min_stake" type="number" min="1" max="100000">
+            </div>
+            <div class="afield">
+              <label for="set-sim_max_stake">单注上限</label>
+              <input class="ainput" id="set-sim_max_stake" data-key="sim_max_stake" type="number" min="1" max="1000000">
+            </div>
+            <div class="afield">
+              <label for="set-sim_max_pct">单注不超过权益（%）</label>
+              <input class="ainput" id="set-sim_max_pct" data-key="sim_max_pct" type="number" min="1" max="100">
+            </div>
+            <div class="afield">
+              <label for="set-sim_odds_oe">单双赔率</label>
+              <input class="ainput" id="set-sim_odds_oe" data-key="sim_odds_oe" type="number" min="1.01" max="10" step="0.01">
+            </div>
+            <div class="afield">
+              <label for="set-sim_odds_bs">大小赔率</label>
+              <input class="ainput" id="set-sim_odds_bs" data-key="sim_odds_bs" type="number" min="1.01" max="10" step="0.01">
+            </div>
+            <div class="afield">
+              <label for="set-sim_odds_dg">双组赔率</label>
+              <input class="ainput" id="set-sim_odds_dg" data-key="sim_odds_dg" type="number" min="1.01" max="10" step="0.01">
+              <p class="hint">命中盈利 = 注额 ×（赔率 − 1）；未中扣注额。</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-section mt">
+          <div class="set-head">
+            <div><h4>止损止盈与会话</h4><p>按每轮已结算注单盈亏计算；0 表示关闭该条件</p></div>
+          </div>
+          <div class="set-body">
+            <div class="afield">
+              <label for="set-sim_take_profit">止盈（本轮盈利达到）</label>
+              <input class="ainput" id="set-sim_take_profit" data-key="sim_take_profit" type="number" min="0" max="10000000" step="100">
+            </div>
+            <div class="afield">
+              <label for="set-sim_stop_loss">止损（本轮亏损达到）</label>
+              <input class="ainput" id="set-sim_stop_loss" data-key="sim_stop_loss" type="number" min="0" max="10000000" step="100">
+            </div>
+            <div class="afield">
+              <label for="set-sim_max_rounds">单轮注数上限</label>
+              <input class="ainput" id="set-sim_max_rounds" data-key="sim_max_rounds" type="number" min="0" max="10000">
+            </div>
+            <div class="afield full">
+              <div class="switch-row">
+                <div class="sr-main"><b>自动续轮</b><span>会话结束后立即以初始积分开启下一轮；关闭则等待手动重置。</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="sim_auto_next"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="save-bar">
+          <span class="sb-hint" id="simSavedHint">修改后点击保存，下一期落注按新配置执行。</span>
+          <button type="button" class="abtn abtn-primary" id="simSaveBtn">保存模拟投注设置</button>
+        </div>
+
+        <article class="acard mt">
+          <div class="acard-head">
+            <div><h3>最近会话</h3><p>SESSIONS · 进行中置顶，新轮在前；每轮独立积分与盈亏峰值</p></div>
+            <div class="head-side">
+              <button type="button" class="abtn abtn-line abtn-sm" id="simAdminRefresh">刷新</button>
+              <button type="button" class="abtn abtn-danger abtn-sm" id="simClearBtn">清空模拟数据</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="a-table">
+              <thead>
+                <tr><th>轮次</th><th>赛道</th><th>积分起→止</th><th>盈亏</th><th>峰值</th><th>回撤</th><th>注数</th><th>结束原因</th><th>开始</th><th>结束</th></tr>
+              </thead>
+              <tbody id="simSessBody">
+                <tr><td colspan="10" class="empty-row">加载中…</td></tr>
+              </tbody>
+            </table>
           </div>
         </article>
       </section>
@@ -1013,6 +1185,6 @@
 </div>
 
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-<script src="assets/admin.js?v=19"></script>
+<script src="assets/admin.js?v=20"></script>
 </body>
 </html>
