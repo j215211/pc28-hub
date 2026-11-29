@@ -2278,6 +2278,7 @@
     top3: '节奏前三多数票',
     wide: '全池多数票',
     cluster: '形态簇投票',
+    fuse: '双轨融合',
     tilt: '强票倾斜',
     base: '结构底',
   };
@@ -2348,6 +2349,24 @@
     return sub + rhythmGateText(x.gate);
   }
 
+  /** 单双融合副句：原生单双前三多数票、是否触发改判 */
+  function rhythmFuseText(x) {
+    const f = x && x.fuse;
+    if (!f) return '';
+    const cnt = f.counts || {};
+    const cntTxt = Object.keys(cnt).map((k) => k + ' ' + cnt[k]).join(' · ');
+    let state;
+    if (f.applied) {
+      state = f.changed && x.cluster
+        ? '打平改判 ' + escHtml(x.cluster.base) + '→' + escHtml(x.pred)
+        : '打平且与簇票一致';
+    } else {
+      state = f.margin == null ? '无簇票，未触发' : '簇票差 ' + f.margin + ' 票，未触发';
+    }
+    return ' · 原生单双前三 ' + (f.pick ? escHtml(f.pick) : '待发布') +
+      (cntTxt ? '（' + cntTxt + '）' : '') + ' · ' + state;
+  }
+
   function renderRhythmCards(d) {
     const oe = d.recommend && d.recommend.oe;
     const bs = d.recommend && d.recommend.bs;
@@ -2360,7 +2379,7 @@
         label: '最优单双 · ' + RHYTHM_MODE[oe.mode],
         main: ready ? escHtml(oe.pred) : '待发布',
         wait: !ready,
-        sub: ready ? rhythmDirSub(oe, '节奏前三') : '上游尚未发布下期预测',
+        sub: ready ? rhythmDirSub(oe, '节奏前三') + rhythmFuseText(oe) : '上游尚未发布下期预测',
         bt: rhythmBtText(oe.backtest, '全池'),
       }));
     }
@@ -2377,9 +2396,21 @@
     if (dg) {
       const votes = dg.votes || {};
       const voteTxt = Object.keys(votes).filter((k) => votes[k]).map((k) => k + ' ' + votes[k]).join(' · ');
-      let sub = (dg.mode === 'tilt' ? '结构底 + 强票倾斜' : '无强票，保持结构底') +
+      const f = dg.fuse || {};
+      let sub = (dg.comboMode === 'tilt' ? '结构底 + 强票倾斜' : '无强票，保持结构底') +
         ' · 理论覆盖 ' + dg.base + '%';
-      if (dg.dirCell) sub += ' · 方向组 ' + escHtml(dg.dirCell) + (dg.aligned ? ' 在推荐内' : ' 不在推荐内');
+      if (f.reason === 'dir') {
+        sub += ' · 方向格 ' + escHtml(f.dirCell) + ' 覆盖（' +
+          (f.baseCells || []).map(escHtml).join('+') + '→' + (f.cells || []).map(escHtml).join('+') + '）';
+      } else if (f.reason === 'kill' && f.killPartner) {
+        sub += ' · 杀组换搭档 ' + escHtml(f.killPartner.from) + '→' + escHtml(f.killPartner.to);
+      } else if (dg.dirCell) {
+        sub += ' · 方向组 ' + escHtml(dg.dirCell) + (dg.aligned ? ' 已在推荐内' : ' 不在推荐内');
+      }
+      if (f.kill && f.kill.cell) {
+        sub += ' · 杀组共识 杀 ' + escHtml(f.kill.cell) + ' ' + f.kill.share + '%（' +
+          f.kill.pool + ' 个 · 近40期杀中 ' + f.kill.acc + '%，仅挑搭档不否决方向）';
+      }
       list.push(rhythmCardHtml({
         label: '推荐双组',
         main: (dg.cells || []).map(escHtml).join('<span class="rc-plus">+</span>'),
@@ -2444,14 +2475,23 @@
     const votes = p.votes || {};
     const pool = p.pool || 0;
     const cells = ['大单', '大双', '小单', '小双'];
+    const fuse = p.fuse || {};
+    const kill = fuse.kill || null;
+    const killCell = kill && kill.cell ? kill.cell : null;
     box.hidden = false;
     box.innerHTML = '<div class="rv-head"><span>前 8 名组合算法 · 下期票型</span>' +
       '<b>离开结构底需 ' + p.gate + ' / 8 票同格</b></div>' +
+      (kill ? '<div class="rv-kill">杀组共识：杀 <b>' + escHtml(killCell) + '</b> ' + kill.share +
+        '% · 池 ' + kill.pool + ' · 近 40 期杀中 ' + kill.acc + '% · 仅用于搭档选择' +
+        (fuse.reason === 'kill' && fuse.killPartner
+          ? ' · 搭档 ' + escHtml(fuse.killPartner.from) + '→' + escHtml(fuse.killPartner.to)
+          : '') + '</div>' : '') +
       '<div class="rv-grid">' + cells.map((c) => {
         const v = votes[c] || 0;
         const w = pool ? Math.round((v / pool) * 100) : 0;
         const pick = (p.cells || []).includes(c) ? ' is-pick' : '';
-        return '<div class="rv-cell' + pick + '">' +
+        const killed = c === killCell ? ' is-kill' : '';
+        return '<div class="rv-cell' + pick + killed + '">' +
           '<div class="rv-top"><span>' + c + '</span><b>' + v + '</b></div>' +
           '<div class="rv-bar"><span style="width:' + w + '%"></span></div></div>';
       }).join('') + '</div>';
@@ -2657,20 +2697,39 @@
       (mk.counts.dropped ? ' · 历史掉榜 ' + mk.counts.dropped + ' 个' : '') +
       ' · 可复核 ' + mk.counts.verified + ' 个' +
       (mk.siteNextIssue ? ' · 上游已到 ' + mk.siteNextIssue + ' 期' : ''));
+    const tr = d.tracks || {};
+    if (r.market === 'oe' && tr.nativeOe) {
+      parts.push('融合赛道：上游原生单双 ' + tr.nativeOe.ready + ' / ' + tr.nativeOe.total + ' 个已发布' +
+        (tr.nativeOe.rate != null ? ' · 平均近 60 期命中 ' + tr.nativeOe.rate + '%' : '') +
+        ' · 仅在三票打平时参与改判');
+    }
+    if (r.market === 'combo' && tr.kill) {
+      parts.push('融合赛道：杀组 ' + tr.kill.ready + ' 个已发布 · 取 ' + tr.kill.pool +
+        ' 个等权共识 · 近 40 期杀中 ' + tr.kill.acc + '% · 最高票 杀 ' +
+        escHtml(tr.kill.top.cell) + ' ' + tr.kill.top.share + '%');
+    }
     if (r.market === 'oe' && bt.oe) {
-      parts.push('本地 walk-forward ' + bt.oe.frames + ' 帧：节奏前三多数票 ' + bt.oe.top3 +
-        '% · 全池多数 ' + bt.oe.wide + '% · 单算法最佳 ' + bt.oe.best + '%');
+      parts.push('本地 walk-forward ' + bt.oe.frames + ' 帧：融合（原生单双前三改判）' + bt.oe.fuse +
+        '% · 形态簇 ' + bt.oe.cluster + '% · 节奏前三 ' + bt.oe.top3 + '% · 全池多数 ' + bt.oe.wide +
+        '% · 单算法最佳 ' + bt.oe.best + '%');
     } else if (r.market === 'bs' && bt.bs) {
       parts.push('本地 walk-forward ' + bt.bs.frames + ' 帧：全池多数票 ' + bt.bs.wide +
         '% · 单算法最佳 ' + bt.bs.best + '% · 前三多数 ' + bt.bs.top3 + '%');
     } else if (r.market === 'combo' && bt.combo) {
-      parts.push('本地 walk-forward ' + bt.combo.frames + ' 帧：推荐双组 ' + bt.combo.pair +
-        '% · 恒对角 ' + bt.combo.diag + '% · 最高票单格 ' + bt.combo.cell + '%');
+      parts.push('本地 walk-forward ' + bt.combo.frames + ' 帧：融合（方向格 + 杀组挑搭档）' + bt.combo.fuse +
+        '% · 组合双组 ' + bt.combo.pair + '% · 恒对角 ' + bt.combo.diag + '% · 最高票单格 ' + bt.combo.cell + '%');
       const dg = d.recommend && d.recommend.dg;
       if (dg) {
-        parts.push(dg.mode === 'tilt'
-          ? '当前「' + dg.topCell + '」拿到 ' + (dg.votes[dg.topCell] || 0) + '/8 票，已达门槛，与结构搭档组成 ' + dg.cells.join(' + ')
-          : '当前无 ≥' + dg.gate + '/8 强票，保持结构底「大双 + 小单」');
+        const struct = dg.comboMode === 'tilt'
+          ? '「' + dg.topCell + '」拿到 ' + (dg.votes[dg.topCell] || 0) + '/8 票，与结构搭档组成 ' + (dg.comboCells || []).join(' + ')
+          : '无 ≥' + dg.gate + '/8 强票，保持结构底「大双 + 小单」';
+        const f = dg.fuse || {};
+        const fm = f.reason === 'dir'
+          ? '；融合方向格 ' + escHtml(f.dirCell) + '，改为 ' + (dg.cells || []).join(' + ')
+          : f.reason === 'kill' && f.killPartner
+            ? '；杀组换搭档 ' + escHtml(f.killPartner.from) + '→' + escHtml(f.killPartner.to)
+            : '';
+        parts.push('当前 ' + struct + fm);
       }
     }
     $('#rhythmFoot').innerHTML = parts.map((p) => '<p>' + p + '</p>').join('');

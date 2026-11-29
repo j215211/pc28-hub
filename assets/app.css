@@ -1578,8 +1578,12 @@ body.is-modal-open { overflow: hidden; }
 }
 .rv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 9.5px; color: var(--dim); letter-spacing: .06em; }
 .rv-head b { color: #9ff0e7; font-weight: 500; font-size: 9px; }
+.rv-kill { margin-top: 6px; font-size: 9.5px; line-height: 1.5; color: var(--muted); letter-spacing: .04em; }
+.rv-kill b { color: #ffbe7a; font-weight: 600; }
 .rv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 7px; }
 .rv-cell { padding: 6px 8px; border-radius: 7px; background: rgba(10, 21, 38, .6); border: 1px solid rgba(88, 158, 255, .1); }
+.rv-cell.is-kill:not(.is-pick) { border-color: rgba(255, 176, 102, .3); }
+.rv-cell.is-kill:not(.is-pick) .rv-top b { color: #ffbe7a; }
 .rv-cell.is-pick { border-color: rgba(46, 230, 214, .4); background: rgba(28, 74, 86, .35); }
 .rv-top { display: flex; align-items: baseline; justify-content: space-between; font-size: 10px; color: var(--muted); }
 .rv-cell.is-pick .rv-top { color: #d9fff9; }
