@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=34">
+<link rel="stylesheet" href="assets/app.css?v=35">
 </head>
 <body>
 
@@ -667,6 +667,7 @@
         <span class="rl-dim" id="rlDim">单双</span>
         <b class="rl-rate" id="rlRate">—</b>
         <span class="rl-sub" id="rlSub">尚无复核记录</span>
+        <button type="button" class="rl-more" id="rlMoreBtn">历史记录 ›</button>
       </div>
       <div class="rl-grid">
         <div class="rl-kpi"><span>近 30 期</span><b id="rlRecent">—</b><i id="rlRecentSub">—</i></div>
@@ -675,6 +676,17 @@
         <div class="rl-kpi"><span>最长连错</span><b id="rlBestMiss">0</b><i id="rlBestMissSub">—</i></div>
       </div>
       <div class="rl-recent" id="rlChips"></div>
+    </div>
+    <div class="rhythm-history" id="rhythmHistory" hidden>
+      <div class="rh-head">
+        <button type="button" class="rh-back" id="rhHistoryBack">‹ 返回分析</button>
+        <span class="rh-title" id="rhHistoryTitle">历史记录</span>
+        <span class="rh-count" id="rhHistoryCount">—</span>
+        <button type="button" class="rh-more" id="rhHistoryMore">加载更多</button>
+      </div>
+      <div class="rh-scroll">
+        <table class="rh-table" id="rhHistoryTable"></table>
+      </div>
     </div>
     <div class="rhythm-votes" id="rhythmVotes" hidden></div>
     <div class="rhythm-scroll" id="rhythmScroll">
@@ -688,6 +700,6 @@
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=48"></script>
+<script src="assets/app.js?v=49"></script>
 </body>
 </html>

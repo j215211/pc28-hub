@@ -32,7 +32,7 @@
     pred: { data: null, market: 'oe', loading: false },
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
-    rhythm: { data: null, market: 'oe', loading: false, timer: null },
+    rhythm: { data: null, market: 'oe', loading: false, timer: null, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '' } },
   };
 
   /* ---------------- 工具 ---------------- */
@@ -2042,6 +2042,7 @@
     tilt: '强票倾斜',
     base: '结构底',
   };
+  const RHYTHM_NAME = { oe: '单双', bs: '大小', combo: '组合 · 双组' };
 
   async function loadRhythm(silent) {
     const r = state.rhythm;
@@ -2271,12 +2272,109 @@
     $('#rhythmNote').textContent = (d.notes || []).join(' ');
   }
 
+  function rhythmHistKey() {
+    return state.rhythm.market === 'combo' ? 'dg' : state.rhythm.market;
+  }
+
+  function rhythmHistRow(rec) {
+    const pair = rhythmHistKey() === 'dg';
+    const nums = Array.isArray(rec.nums) && rec.nums.length
+      ? '<i>(' + rec.nums.join(' ') + ')</i>'
+      : '';
+    const actual = rec.settled
+      ? escHtml(rec.actual || '—') + nums
+      : '<span class="rt-wait">待开奖</span>';
+    const res = rec.settled
+      ? (rec.hit ? '<span class="rh-res is-hit">命中</span>' : '<span class="rh-res is-miss">未中</span>')
+      : '<span class="rh-res is-pend">待复核</span>';
+    return '<tr>' +
+      '<td class="rh-c-issue"><span class="rh-issue">' + escHtml(rec.issue) + '</span></td>' +
+      '<td class="rh-c-time"><span class="rh-time">' + escHtml(rec.at || '—') + '</span></td>' +
+      '<td><span class="rh-pick' + (pair ? ' is-pair' : '') + '">' + escHtml(rec.pick) + '</span></td>' +
+      '<td class="rh-sum">' + (rec.sum == null ? '—' : rec.sum) + '</td>' +
+      '<td class="rh-c-act"><span class="rh-act">' + actual + '</span></td>' +
+      '<td>' + res + '</td>' +
+      '</tr>';
+  }
+
+  function renderRhythmHistory() {
+    const h = state.rhythm.history;
+    const table = $('#rhHistoryTable');
+    if (!table) return;
+    const name = RHYTHM_NAME[state.rhythm.market] || '';
+    $('#rhHistoryTitle').textContent = '历史记录 · ' + name;
+    $('#rhHistoryCount').textContent = h.error
+      ? '加载失败'
+      : (h.total ? '已加载 ' + h.rows.length + ' / ' + h.total + ' 期' : '暂无记录');
+    const head = '<thead><tr>' +
+      '<th class="rh-c-issue">期号</th><th class="rh-c-time">记录时间</th>' +
+      '<th>推荐</th><th>和值</th><th class="rh-c-act">实际</th><th>结果</th></tr></thead>';
+    let body;
+    if (h.loading && !h.rows.length) {
+      body = '<tbody><tr><td colspan="6" class="t-empty">正在读取历史记录…</td></tr></tbody>';
+    } else if (h.error) {
+      body = '<tbody><tr><td colspan="6" class="t-empty">加载失败：' + escHtml(h.error) + '</td></tr></tbody>';
+    } else if (!h.rows.length) {
+      body = '<tbody><tr><td colspan="6" class="t-empty">暂无历史记录，本期推荐入账后自动累积</td></tr></tbody>';
+    } else {
+      body = '<tbody>' + h.rows.map(rhythmHistRow).join('') + '</tbody>';
+    }
+    table.innerHTML = head + body;
+    const more = $('#rhHistoryMore');
+    const done = h.rows.length >= h.total;
+    more.disabled = h.loading || done;
+    more.textContent = done ? '已全部加载' : (h.loading ? '加载中…' : '加载更多');
+  }
+
+  async function loadRhythmHistory(reset) {
+    const h = state.rhythm.history;
+    if (h.loading) return;
+    if (reset) {
+      h.page = 0;
+      h.total = 0;
+      h.rows = [];
+    }
+    h.error = '';
+    h.loading = true;
+    renderRhythmHistory();
+    try {
+      const d = await api({ action: 'rhythm/history', market: rhythmHistKey(), page: h.page + 1, limit: 20 });
+      h.page = d.page || (h.page + 1);
+      h.total = d.total || 0;
+      h.rows = reset ? (d.rows || []) : h.rows.concat(d.rows || []);
+    } catch (e) {
+      h.error = e.message;
+    } finally {
+      h.loading = false;
+      renderRhythmHistory();
+    }
+  }
+
+  function setRhythmHistory(open) {
+    const h = state.rhythm.history;
+    if (h.open === open) return;
+    h.open = open;
+    renderRhythm();
+    if (open) loadRhythmHistory(true);
+  }
+
   function renderRhythm() {
     const r = state.rhythm;
     const d = r.data;
-    if (!d) return;
-    $('#rhythmTarget').textContent = d.targetIssue || '——';
+    const hist = r.history.open;
+    if (d) $('#rhythmTarget').textContent = d.targetIssue || '——';
     $$('#rhythmTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === r.market));
+    $('#rhythmHistory').hidden = !hist;
+    $('#rhythmCards').hidden = hist;
+    $('#rhythmVotes').hidden = hist;
+    $('#rhythmScroll').hidden = hist;
+    $('#rhythmFoot').hidden = hist;
+    if (hist) {
+      if (d) renderRhythmLedger(d);
+      renderRhythmHistory();
+      return;
+    }
+    if (!d) return;
     const mk = d.markets && d.markets[r.market];
     if (!mk) {
       $('#rhythmCards').innerHTML = '';
@@ -2297,6 +2395,7 @@
     const m = $('#rhythmModal');
     if (!m) return;
     if (mkt) state.rhythm.market = mkt;
+    state.rhythm.history = { open: false, page: 0, total: 0, loading: false, rows: [], error: '' };
     m.hidden = false;
     m.setAttribute('aria-hidden', 'false');
     document.body.classList.add('is-modal-open');
@@ -2605,7 +2704,14 @@
       if (!btn || state.rhythm.market === btn.dataset.mkt) return;
       state.rhythm.market = btn.dataset.mkt;
       renderRhythm();
+      if (state.rhythm.history.open) loadRhythmHistory(true);
     });
+    const rlMoreBtn = $('#rlMoreBtn');
+    if (rlMoreBtn) rlMoreBtn.addEventListener('click', () => setRhythmHistory(true));
+    const rhBack = $('#rhHistoryBack');
+    if (rhBack) rhBack.addEventListener('click', () => setRhythmHistory(false));
+    const rhMore = $('#rhHistoryMore');
+    if (rhMore) rhMore.addEventListener('click', () => loadRhythmHistory(false));
 
     // 算法方案：手动刷新 / 切换榜单
     $('#fpSync').addEventListener('click', async function () {

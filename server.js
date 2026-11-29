@@ -731,6 +731,16 @@ async function route(req, res) {
         case 'rhythm':
           return sendJSON(res, 200, formulas.rhythmPayload());
 
+        case 'rhythm/history': {
+          const mk = u.searchParams.get('market') || 'oe';
+          const pg = parseInt(u.searchParams.get('page') || '1', 10) || 1;
+          const lim = parseInt(u.searchParams.get('limit') || '20', 10) || 20;
+          return sendJSON(res, 200, formulas.rhythmHistory({
+            market: mk, page: pg, limit: lim,
+            result: u.searchParams.get('result') || '',
+          }));
+        }
+
         case 'sync': {
           const mst = market.state();
           if (mst.closed) {
