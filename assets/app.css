@@ -1470,6 +1470,7 @@ body.is-modal-open { overflow: hidden; }
   font-variant-numeric: tabular-nums;
 }
 .rs-chip.is-zero { opacity: .42; }
+.rs-sep { margin-left: 4px; padding-left: 10px; border-left: 1px solid rgba(88, 158, 255, .16); font-size: 9px; color: var(--faint); }
 .rs-votes { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 9.5px; color: var(--dim); }
 .rs-votes[hidden] { display: none !important; }
 .rs-votes .rsv { white-space: nowrap; }
@@ -1584,7 +1585,7 @@ body.is-modal-open { overflow: hidden; }
   flex: 1 1 0; min-height: 120px; margin-top: 10px; overflow: auto;
   border: 1px solid rgba(88, 158, 255, .12); border-radius: 10px; background: rgba(6, 14, 26, .45);
 }
-.rhythm-table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 720px; }
+.rhythm-table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 880px; }
 .rhythm-table th, .rhythm-table td { text-align: center; font-weight: 400; font-size: 10px; padding: 5px 4px; }
 .rhythm-table thead th {
   position: sticky; top: 0; z-index: 2; background: rgba(10, 21, 38, .98);
@@ -1618,6 +1619,12 @@ body.is-modal-open { overflow: hidden; }
 .rhythm-row:hover td { background: rgba(76, 141, 255, .05); }
 .rhythm-row:hover td.rt-name { background: #10223a; }
 .rhythm-row.is-low .rt-algo { color: #7f93ad; }
+.rhythm-row.is-dropped td { opacity: .58; }
+.rhythm-row.is-dropped:hover td { opacity: .82; }
+.rt-dropped {
+  display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 9px; white-space: nowrap;
+  color: #8ea3bd; background: rgba(88, 158, 255, .05); border: 1px solid rgba(88, 158, 255, .14);
+}
 .rt-state { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 9px; white-space: nowrap; }
 .rt-state.is-hot { color: #ffd08a; background: rgba(244, 196, 106, .09); border: 1px solid rgba(244, 196, 106, .24); }
 .rt-state.is-cold { color: #9fb8d8; background: rgba(88, 158, 255, .08); border: 1px solid rgba(88, 158, 255, .2); }
@@ -1629,7 +1636,17 @@ body.is-modal-open { overflow: hidden; }
 .rt-num b { display: block; font-family: var(--font-num); font-size: 12px; color: #e6f1ff; line-height: 1.15; }
 .rt-num i { display: block; font-style: normal; font-family: var(--font-num); font-size: 8.5px; color: var(--faint); }
 .rt-num.is-empty { color: var(--faint); }
-.rt-avg { font-family: var(--font-num); font-size: 12px; color: #bcd6f4; }
+.rt-th-sub { font-size: 8px; font-weight: 400; color: var(--faint); }
+.rt-avg { font-family: var(--font-num); font-size: 12px; color: #bcd6f4; white-space: nowrap; }
+.rt-avg i { font-style: normal; font-size: 8.5px; color: var(--faint); }
+.rt-rec b { display: block; font-family: var(--font-num); font-size: 11.5px; font-weight: 500; color: #cfe2f8; line-height: 1.15; }
+.rt-rec i { display: block; font-style: normal; font-size: 8.5px; color: var(--faint); }
+.rt-fp { white-space: nowrap; }
+.fp-type { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 9px; }
+.fp-type.is-even { color: #8df0dc; background: rgba(46, 230, 214, .08); border: 1px solid rgba(46, 230, 214, .2); }
+.fp-type.is-mixed { color: #9fb8d8; background: rgba(88, 158, 255, .07); border: 1px solid rgba(88, 158, 255, .18); }
+.fp-type.is-streak { color: #ffd08a; background: rgba(244, 196, 106, .09); border: 1px solid rgba(244, 196, 106, .24); }
+.rt-fp i { display: block; margin-top: 1px; font-style: normal; font-family: var(--font-num); font-size: 8.5px; color: var(--faint); }
 .rs-streak { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 9px; white-space: nowrap; }
 .rs-streak.hit { color: #8df0dc; background: rgba(46, 230, 214, .1); border: 1px solid rgba(46, 230, 214, .24); }
 .rs-streak.miss { color: #ff9db0; background: rgba(255, 95, 126, .1); border: 1px solid rgba(255, 95, 126, .24); }
@@ -1794,7 +1811,8 @@ body.is-modal-open { overflow: hidden; }
   .rhythm-table { min-width: 0; }
   .rhythm-table th:nth-child(6), .rhythm-table td:nth-child(6),
   .rhythm-table th:nth-child(7), .rhythm-table td:nth-child(7),
-  .rhythm-table th:nth-child(9), .rhythm-table td:nth-child(9) { display: none; }
+  .rhythm-table th:nth-child(8), .rhythm-table td:nth-child(8),
+  .rhythm-table th:nth-child(11), .rhythm-table td:nth-child(11) { display: none; }
   .rt-pred { min-width: 26px; padding: 1px 6px; font-size: 10px; }
   .rhythm-foot { padding: 7px 9px; }
   .rhythm-foot p { font-size: 8.5px; }

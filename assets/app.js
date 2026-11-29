@@ -2324,6 +2324,14 @@
       '</article>';
   }
 
+  function rhythmGateText(g) {
+    if (!g) return '';
+    if (g.fallback) return ' · 指纹过滤后池子不足，已回退全量';
+    return g.excluded
+      ? ' · 指纹剔除 ' + g.excluded + ' 个连错算法'
+      : ' · 指纹无剔除';
+  }
+
   function renderRhythmCards(d) {
     const oe = d.recommend && d.recommend.oe;
     const bs = d.recommend && d.recommend.bs;
@@ -2339,7 +2347,7 @@
         main: ready ? escHtml(oe.pred) : '待发布',
         wait: !ready,
         sub: ready
-          ? '节奏前三 ' + oe.pool + ' 个算法：' + cntTxt
+          ? '节奏前三 ' + oe.pool + ' 个算法：' + cntTxt + rhythmGateText(oe.gate)
           : '上游尚未发布下期预测',
         bt: rhythmBtText(oe.backtest, '全池'),
       }));
@@ -2353,7 +2361,7 @@
         main: ready ? escHtml(bs.pred) : '待发布',
         wait: !ready,
         sub: ready
-          ? '全池 ' + bs.pool + ' 个算法：' + cntTxt
+          ? '指纹后全池 ' + bs.pool + ' 个算法：' + cntTxt + rhythmGateText(bs.gate)
           : '上游尚未发布下期预测',
         bt: rhythmBtText(bs.backtest, '单算法最佳'),
       }));
@@ -2461,12 +2469,24 @@
     box.hidden = false;
 
     const counts = {};
-    rows.forEach((x) => { counts[x.state] = (counts[x.state] || 0) + 1; });
-    $('#rsStates').innerHTML = RHYTHM_STATE_ORDER.map((s) => {
+    const fpCounts = {};
+    rows.forEach((x) => {
+      counts[x.state] = (counts[x.state] || 0) + 1;
+      if (x.errType) fpCounts[x.errType] = (fpCounts[x.errType] || 0) + 1;
+    });
+    const stateChips = RHYTHM_STATE_ORDER.map((s) => {
       const n = counts[s] || 0;
       return '<span class="rs-chip' + (n ? '' : ' is-zero') + '">' +
         '<span class="rt-state ' + rhythmStateCls(s) + '">' + s + '</span><b>' + n + '</b></span>';
     }).join('');
+    const fpChips = ['零星', '交替', '成串'].map((t) => {
+      const n = fpCounts[t] || 0;
+      const cls = t === '成串' ? 'is-streak' : t === '零星' ? 'is-even' : 'is-mixed';
+      return '<span class="rs-chip' + (n ? '' : ' is-zero') + '">' +
+        '<span class="fp-type ' + cls + '">' + t + '</span><b>' + n + '</b></span>';
+    }).join('');
+    $('#rsStates').innerHTML = stateChips +
+      '<span class="rs-sep" title="近 120 期 10 期块错数的离散度：成串=错期扎堆，零星=差错均匀">指纹</span>' + fpChips;
 
     const keys = RHYTHM_VOTE_KEYS[mk.key] || [];
     const tally = (filter) => {
@@ -2534,25 +2554,57 @@
       $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">暂无足够的已复核节点（等待算法刷新）</td></tr></tbody>';
       return;
     }
-    const list = rhythmSortRows(rows);
+    // 有下期预测的排在前面；掉出上游榜单的（active=false）沉底并标「已掉榜」
+    const sorted = rhythmSortRows(rows);
+    const list = sorted.filter((x) => x.ready).concat(sorted.filter((x) => !x.ready));
     const head = '<thead><tr>' +
       '<th class="rt-name">算法 / 样本</th>' + rhythmSortHead('state', '状态') + rhythmSortHead('score', '评分') +
-      '<th>近10</th><th>近20</th><th>近30</th><th>常态/10期</th>' +
+      '<th>近10 <span class="rt-th-sub">中/错</span></th>' +
+      '<th>近20 <span class="rt-th-sub">中/错</span></th>' +
+      '<th>近30 <span class="rt-th-sub">中/错</span></th>' +
+      '<th title="最近 50 个 10 期窗口的平均中/错数">常态/10期</th>' +
+      '<th title="最近 120 期：错后下一期回中的比例；副值为平均连错长度">错后回补</th>' +
+      '<th title="近 120 期错律指纹：10 期块错数离散度（成串/交替/零星）与当前连错分位">节奏指纹</th>' +
       '<th>当前连势</th><th>峰值中/错</th><th>下期</th></tr></thead>';
     const body = list.map((x, i) => {
       const stateCls = rhythmStateCls(x.state);
       const scoreCls = x.score == null ? '' : x.score >= 55 ? 'is-good' : x.score < 48 ? 'is-bad' : '';
       const winCell = (hits, rate, win) => x.n < win
         ? '<td class="rt-num is-empty">—</td>'
-        : '<td class="rt-num"><b>' + hits + '</b><i>' + (rate == null ? '—' : rate + '%') + '</i></td>';
+        : '<td class="rt-num" title="中 ' + hits + ' / 错 ' + (win - hits) + '"><b>' + hits + '/' + (win - hits) +
+          '</b><i>' + (rate == null ? '—' : rate + '%') + '</i></td>';
+      const avgMiss = x.avg10 == null ? null : Math.round((10 - x.avg10) * 10) / 10;
+      const avgCell = '<td class="rt-avg" title="每 10 期平均中 ' +
+        (x.avg10 == null ? '—' : x.avg10) + ' / 错 ' + (avgMiss == null ? '—' : avgMiss) + '">' +
+        (x.avg10 == null ? '—' : x.avg10 + '<i> / 错' + avgMiss + '</i>') + '</td>';
+      const recCell = x.recover == null
+        ? '<td class="rt-rec"><span class="rt-wait">—</span></td>'
+        : '<td class="rt-rec" title="错后回补 ' + x.recover + '%（' + x.recoverN + ' 次）· 平均连错 ' +
+            (x.avgRun && x.avgRun.miss != null ? x.avgRun.miss : '—') + '"><b>' + x.recover +
+            '%</b><i>均连错' + (x.avgRun && x.avgRun.miss != null ? x.avgRun.miss : '—') + '</i></td>';
+      const fpCls = x.errType === '成串' ? 'is-streak' : x.errType === '零星' ? 'is-even' : 'is-mixed';
+      const fpTip = x.errType == null
+        ? '样本不足 30 期，暂无法判断错律指纹'
+        : '近120期（不足按现有样本）10期块错数：' + (x.blocks || []).join(' · ') +
+          ' · 离散度 ' + x.disp + '（≈1 随机，>1.35 成串，<0.65 零星）' +
+          ' · 当前' + (x.curMiss ? '连错 ' + x.curMiss + '，超过自身 ' + x.missPct + '% 的连错' : '连中 ' + (x.curHit || 0)) +
+          (x.recRel == null ? '' : ' · 回补差 ' + (x.recRel > 0 ? '+' : '') + x.recRel + 'pp');
+      const fpCell = x.errType == null
+        ? '<td class="rt-fp"><span class="rt-wait">—</span></td>'
+        : '<td class="rt-fp" title="' + escHtml(fpTip) + '">' +
+            '<span class="fp-type ' + fpCls + '">' + x.errType + '</span>' +
+            '<i>' + (x.curMiss ? '分位 ' + x.missPct + '%' : '离散 ' + x.disp) + '</i></td>';
       const streak = x.streak && x.streak.len
         ? '<span class="rs-streak ' + (x.streak.dir === 'hit' ? 'hit' : 'miss') + '">连' +
           (x.streak.dir === 'hit' ? '中' : '错') + ' ' + x.streak.len + '</span>'
         : '<span class="rt-wait">—</span>';
       const pred = x.ready
         ? '<span class="rt-pred">' + escHtml(x.pred) + '</span>'
-        : '<span class="rt-wait">待发布</span>';
-      return '<tr class="rhythm-row' + (x.low ? ' is-low' : '') + '" title="' + escHtml(x.rhythm) + '">' +
+        : x.active === false
+          ? '<span class="rt-dropped" title="已掉出上游免费榜前 50，详情页停更，历史样本保留">已掉榜</span>'
+          : '<span class="rt-wait">待发布</span>';
+      return '<tr class="rhythm-row' + (x.low ? ' is-low' : '') +
+        (x.ready || x.active !== false ? '' : ' is-dropped') + '" title="' + escHtml(x.rhythm) + '">' +
         '<td class="rt-name"><span class="rt-rank">' + pad2(i + 1) + '</span>' +
           '<span class="rt-algo">' + escHtml(x.name) + '</span>' +
           '<span class="rt-n">' + x.n + ' 期</span></td>' +
@@ -2561,7 +2613,9 @@
         winCell(x.hit10, x.rate10, 10) +
         winCell(x.hit20, x.rate20, 20) +
         winCell(x.hit30, x.rate30, 30) +
-        '<td class="rt-avg">' + (x.avg10 == null ? '—' : x.avg10) + '</td>' +
+        avgCell +
+        recCell +
+        fpCell +
         '<td>' + streak + '</td>' +
         '<td class="rt-peak"><b>' + x.peak.hit + '</b><i>/</i><b class="is-miss">' + x.peak.miss + '</b></td>' +
         '<td>' + pred + '</td>' +
@@ -2576,8 +2630,10 @@
     const parts = [];
     const split = r.market === 'oe' ? '单双' : r.market === 'bs' ? '大小' : '';
     parts.push('上游组合算法 ' + mk.counts.total + ' 个' + (split ? '（拆分' + split + '）' : '') +
-      ' · 可复核 ' + mk.counts.verified +
-      ' 个 · 已发布下期 ' + mk.counts.ready + ' 个' +
+      (mk.counts.active != null ? ' · 在榜 ' + mk.counts.active + ' 个' : '') +
+      ' · 已发布下期 ' + mk.counts.ready + ' 个' +
+      (mk.counts.dropped ? ' · 历史掉榜 ' + mk.counts.dropped + ' 个' : '') +
+      ' · 可复核 ' + mk.counts.verified + ' 个' +
       (mk.siteNextIssue ? ' · 上游已到 ' + mk.siteNextIssue + ' 期' : ''));
     if (r.market === 'oe' && bt.oe) {
       parts.push('本地 walk-forward ' + bt.oe.frames + ' 帧：节奏前三多数票 ' + bt.oe.top3 +
