@@ -1575,6 +1575,17 @@ body.is-modal-open { overflow: hidden; }
   border-right: 1px solid rgba(88, 158, 255, .1); white-space: nowrap;
 }
 .rhythm-table thead th.rt-name { z-index: 3; }
+.rhythm-table thead th[aria-sort="ascending"], .rhythm-table thead th[aria-sort="descending"] { color: #cfe2f8; }
+.rt-sort {
+  display: inline-flex; align-items: center; gap: 3px; margin: 0; padding: 0 2px;
+  border: 0; border-radius: 3px; background: none; color: inherit;
+  font: inherit; letter-spacing: inherit; cursor: pointer;
+}
+.rt-sort:hover { color: #cfe2f8; }
+.rt-sort:focus-visible { outline: 1px solid rgba(88, 158, 255, .55); outline-offset: 2px; }
+.rt-arrow { font-size: 8px; line-height: 1; color: var(--faint); }
+.rt-sort:hover .rt-arrow { color: #cfe2f8; }
+.rt-arrow.is-on { color: #4c8dff; }
 .rt-rank { display: inline-block; width: 22px; font-family: var(--font-num); font-size: 9px; color: var(--faint); }
 .rt-algo {
   display: inline-block; max-width: 128px; overflow: hidden; text-overflow: ellipsis;
@@ -1759,8 +1770,8 @@ body.is-modal-open { overflow: hidden; }
   .rt-n { display: none; }
   .rhythm-table th, .rhythm-table td { font-size: 9.5px; padding: 4px 3px; }
   .rhythm-table { min-width: 0; }
-  .rhythm-table th:nth-child(3), .rhythm-table td:nth-child(3),
   .rhythm-table th:nth-child(6), .rhythm-table td:nth-child(6),
+  .rhythm-table th:nth-child(7), .rhythm-table td:nth-child(7),
   .rhythm-table th:nth-child(9), .rhythm-table td:nth-child(9) { display: none; }
   .rt-pred { min-width: 26px; padding: 1px 6px; font-size: 10px; }
   .rhythm-foot { padding: 7px 9px; }

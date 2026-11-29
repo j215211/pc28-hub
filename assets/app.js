@@ -33,7 +33,7 @@
     pred: { data: null, market: 'oe', loading: false },
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
-    rhythm: { data: null, market: 'oe', loading: false, timer: null, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '' } },
+    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '' } },
     sim: {
       data: null, loading: false, timer: null,
       history: { open: false, tab: 'sessions', lane: 'all', page: 0, total: 0, rows: [], loading: false, error: '' },
@@ -2259,17 +2259,54 @@
       }).join('') + '</div>';
   }
 
+  // 状态语义权重：越热越靠前（降序 = 升温 → 样本少）
+  const RHYTHM_STATE_RANK = { '升温': 5, '偏热': 4, '稳定': 3, '偏冷': 2, '降温': 1, '样本少': 0 };
+
+  function rhythmSortRows(rows) {
+    const sort = state.rhythm.sort || { key: '', dir: 'desc' };
+    if (sort.key !== 'state' && sort.key !== 'score') return rows;
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    return rows.slice().sort((a, b) => {
+      if (sort.key === 'score') {
+        const av = a.score == null ? null : a.score;
+        const bv = b.score == null ? null : b.score;
+        // 无评分恒排末尾，不随升降序翻转
+        if (av == null || bv == null) {
+          if (av == null && bv == null) return (b.n || 0) - (a.n || 0);
+          return av == null ? 1 : -1;
+        }
+        if (av !== bv) return (av - bv) * dir;
+      } else {
+        const ar = RHYTHM_STATE_RANK[a.state] == null ? -1 : RHYTHM_STATE_RANK[a.state];
+        const br = RHYTHM_STATE_RANK[b.state] == null ? -1 : RHYTHM_STATE_RANK[b.state];
+        if (ar !== br) return (ar - br) * dir;
+      }
+      return (b.n || 0) - (a.n || 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    });
+  }
+
+  function rhythmSortHead(key, label) {
+    const sort = state.rhythm.sort || {};
+    const on = sort.key === key;
+    const aria = on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none';
+    const arrow = on ? (sort.dir === 'asc' ? '↑' : '↓') : '↕';
+    return '<th aria-sort="' + aria + '"><button type="button" class="rt-sort' + (on ? ' is-on' : '') +
+      '" data-sort="' + key + '" title="点击切换升/降序">' + label +
+      '<span class="rt-arrow' + (on ? ' is-on' : '') + '">' + arrow + '</span></button></th>';
+  }
+
   function renderRhythmTable(d, mk) {
     const rows = (mk && mk.rows) || [];
     if (!rows.length) {
       $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">暂无足够的已复核节点（等待算法刷新）</td></tr></tbody>';
       return;
     }
+    const list = rhythmSortRows(rows);
     const head = '<thead><tr>' +
-      '<th class="rt-name">算法 / 样本</th><th>状态</th><th>评分</th>' +
+      '<th class="rt-name">算法 / 样本</th>' + rhythmSortHead('state', '状态') + rhythmSortHead('score', '评分') +
       '<th>近10</th><th>近20</th><th>近30</th><th>常态/10期</th>' +
       '<th>当前连势</th><th>峰值中/错</th><th>下期</th></tr></thead>';
-    const body = rows.map((x, i) => {
+    const body = list.map((x, i) => {
       const stateCls = x.state === '升温' || x.state === '偏热' ? 'is-hot'
         : x.state === '降温' || x.state === '偏冷' ? 'is-cold'
         : x.state === '稳定' ? 'is-steady' : 'is-low';
@@ -3067,6 +3104,18 @@
       state.rhythm.market = btn.dataset.mkt;
       renderRhythm();
       if (state.rhythm.history.open) loadRhythmHistory(true);
+    });
+    const rhythmTableEl = $('#rhythmTable');
+    if (rhythmTableEl) rhythmTableEl.addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-sort]');
+      if (!btn) return;
+      const key = btn.dataset.sort;
+      const sort = state.rhythm.sort;
+      if (sort.key === key) sort.dir = sort.dir === 'desc' ? 'asc' : 'desc';
+      else { sort.key = key; sort.dir = 'desc'; }
+      const d = state.rhythm.data;
+      const mk = d && d.markets && d.markets[state.rhythm.market];
+      if (d && mk) renderRhythmTable(d, mk);
     });
     const rlMoreBtn = $('#rlMoreBtn');
     if (rlMoreBtn) rlMoreBtn.addEventListener('click', () => setRhythmHistory(true));
