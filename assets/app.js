@@ -312,8 +312,8 @@
 
   /* ---------------- 开奖刮奖图层 ---------------- */
   /**
-   * 在 layer 上挂一块可刮开画布：拖动擦除，清除率超过阈值或点「直接显示」后淡出。
-   * 返回控制器 { reveal(), reset(), done(), destroy() }，同一 layer 重复挂载会先销毁旧控制器。
+   * 在 layer 上挂一块可刮开画布：边拖边擦，擦到哪里露出哪里的号码；
+   * 只有点「直接显示」才整层淡出。返回控制器 { reveal(), reset(), done(), destroy() }。
    */
   function scratchSetup(layer, label) {
     if (!layer) return null;
@@ -322,7 +322,7 @@
     if (!canvas) return null;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    let dpr = 1, w = 0, h = 0, drawing = false, done = false, moves = 0, last = null;
+    let dpr = 1, w = 0, h = 0, drawing = false, done = false, last = null;
     layer.hidden = false;
     layer.classList.remove('is-revealed');
 
@@ -389,20 +389,6 @@
       last = p;
     }
 
-    function cleared() {
-      if (!canvas.width || !canvas.height) return 0;
-      const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      const step = Math.max(6, Math.round(10 * dpr));
-      let n = 0, c = 0;
-      for (let y = 0; y < canvas.height; y += step) {
-        for (let x = 0; x < canvas.width; x += step) {
-          n++;
-          if (img[(y * canvas.width + x) * 4 + 3] < 40) c++;
-        }
-      }
-      return n ? c / n : 0;
-    }
-
     function finish() {
       if (done) return;
       done = true;
@@ -423,15 +409,12 @@
     function onMove(e) {
       if (!drawing || done) return;
       erase(e);
-      moves++;
-      if (moves % 9 === 0 && cleared() > 0.46) finish();
       e.preventDefault();
     }
     function onUp() {
       if (!drawing) return;
       drawing = false;
       last = null;
-      if (!done && cleared() > 0.42) finish();
     }
     const onSkip = (e) => { e.preventDefault(); e.stopPropagation(); finish(); };
 
@@ -453,7 +436,6 @@
         done = false;
         drawing = false;
         last = null;
-        moves = 0;
         layer.classList.remove('is-revealed');
         layer.hidden = false;
         paint();
