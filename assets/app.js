@@ -32,6 +32,7 @@
     pred: { data: null, market: 'oe', loading: false },
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
+    rhythm: { data: null, market: 'oe', loading: false, timer: null },
   };
 
   /* ---------------- 工具 ---------------- */
@@ -2034,6 +2035,245 @@
     setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
   }
 
+  /* ---------------- 算法规律分析 ---------------- */
+  const RHYTHM_MODE = {
+    top3: '节奏前三多数票',
+    wide: '全池多数票',
+    tilt: '强票倾斜',
+    base: '结构底',
+  };
+
+  async function loadRhythm(silent) {
+    const r = state.rhythm;
+    if (r.loading) return;
+    r.loading = true;
+    if (!silent) {
+      $('#rhythmCards').innerHTML = '<div class="rhythm-skel"></div><div class="rhythm-skel"></div><div class="rhythm-skel"></div>';
+      $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">正在分析算法命中节奏…</td></tr></tbody>';
+      $('#rhythmFoot').innerHTML = '';
+      $('#rhythmVotes').hidden = true;
+    }
+    try {
+      r.data = await api({ action: 'rhythm' });
+      renderRhythm();
+    } catch (e) {
+      $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">加载失败：' + escHtml(e.message) + '</td></tr></tbody>';
+      $('#rhythmFoot').innerHTML = '';
+      $('#rhythmNote').textContent = '算法规律加载失败，请稍后刷新。';
+    } finally {
+      r.loading = false;
+    }
+  }
+
+  function rhythmBtText(bt, baseLabel, cell) {
+    if (!bt) return '';
+    const v = (x) => (x == null ? '—' : x + '%');
+    let s = '本地 ' + bt.frames + ' 帧 · 本规则 ' + v(bt.rule) + ' · ' + baseLabel + ' ' + v(bt.base);
+    if (cell != null) s += ' · 最高票单格 ' + v(bt.cell);
+    return s;
+  }
+
+  function rhythmCardHtml(o) {
+    const cls = 'rhythm-card' + (o.wait ? ' is-wait' : '') + (o.pair ? ' is-pair' : '');
+    return '<article class="' + cls + '">' +
+      '<div class="rc-label">' + o.label + '</div>' +
+      '<div class="rc-main"><b class="rc-pick">' + o.main + '</b>' +
+        (o.badge ? '<span class="rc-badge">' + o.badge + '</span>' : '') + '</div>' +
+      '<div class="rc-sub">' + o.sub + '</div>' +
+      (o.bt ? '<div class="rc-bt">' + o.bt + '</div>' : '') +
+      '</article>';
+  }
+
+  function renderRhythmCards(d) {
+    const oe = d.recommend && d.recommend.oe;
+    const bs = d.recommend && d.recommend.bs;
+    const dg = d.recommend && d.recommend.dg;
+    const list = [];
+
+    if (oe) {
+      const ready = !!oe.pred;
+      const cnt = oe.counts || {};
+      const cntTxt = Object.keys(cnt).map((k) => k + ' ' + cnt[k]).join(' · ');
+      list.push(rhythmCardHtml({
+        label: '最优单双 · ' + RHYTHM_MODE[oe.mode],
+        main: ready ? escHtml(oe.pred) : '待发布',
+        wait: !ready,
+        sub: ready
+          ? '节奏前三 ' + oe.pool + ' 个算法：' + cntTxt
+          : '上游尚未发布下期预测',
+        bt: rhythmBtText(oe.backtest, '全池'),
+      }));
+    }
+    if (bs) {
+      const ready = !!bs.pred;
+      const cnt = bs.counts || {};
+      const cntTxt = Object.keys(cnt).map((k) => k + ' ' + cnt[k]).join(' · ');
+      list.push(rhythmCardHtml({
+        label: '最优大小 · ' + RHYTHM_MODE[bs.mode],
+        main: ready ? escHtml(bs.pred) : '待发布',
+        wait: !ready,
+        sub: ready
+          ? '全池 ' + bs.pool + ' 个算法：' + cntTxt
+          : '上游尚未发布下期预测',
+        bt: rhythmBtText(bs.backtest, '单算法最佳'),
+      }));
+    }
+    if (dg) {
+      const votes = dg.votes || {};
+      const voteTxt = Object.keys(votes).filter((k) => votes[k]).map((k) => k + ' ' + votes[k]).join(' · ');
+      let sub = (dg.mode === 'tilt' ? '结构底 + 强票倾斜' : '无强票，保持结构底') +
+        ' · 理论覆盖 ' + dg.base + '%';
+      if (dg.dirCell) sub += ' · 方向组 ' + escHtml(dg.dirCell) + (dg.aligned ? ' 在推荐内' : ' 不在推荐内');
+      list.push(rhythmCardHtml({
+        label: '推荐双组',
+        main: (dg.cells || []).map(escHtml).join('<span class="rc-plus">+</span>'),
+        pair: true,
+        badge: RHYTHM_MODE[dg.mode] || '',
+        sub: sub + (voteTxt ? ' · 票型 ' + voteTxt : ''),
+        bt: rhythmBtText(dg.backtest, '恒对角', true),
+      }));
+    }
+    $('#rhythmCards').innerHTML = list.join('');
+  }
+
+  function renderRhythmVotes(d, mk) {
+    const box = $('#rhythmVotes');
+    if (state.rhythm.market !== 'combo' || !d.recommend || !d.recommend.dg) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const p = d.recommend.dg;
+    const votes = p.votes || {};
+    const pool = p.pool || 0;
+    const cells = ['大单', '大双', '小单', '小双'];
+    box.hidden = false;
+    box.innerHTML = '<div class="rv-head"><span>前 8 名组合算法 · 下期票型</span>' +
+      '<b>离开结构底需 ' + p.gate + ' / 8 票同格</b></div>' +
+      '<div class="rv-grid">' + cells.map((c) => {
+        const v = votes[c] || 0;
+        const w = pool ? Math.round((v / pool) * 100) : 0;
+        const pick = (p.cells || []).includes(c) ? ' is-pick' : '';
+        return '<div class="rv-cell' + pick + '">' +
+          '<div class="rv-top"><span>' + c + '</span><b>' + v + '</b></div>' +
+          '<div class="rv-bar"><span style="width:' + w + '%"></span></div></div>';
+      }).join('') + '</div>';
+  }
+
+  function renderRhythmTable(d, mk) {
+    const rows = (mk && mk.rows) || [];
+    if (!rows.length) {
+      $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">暂无足够的已复核节点（等待算法刷新）</td></tr></tbody>';
+      return;
+    }
+    const head = '<thead><tr>' +
+      '<th class="rt-name">算法 / 样本</th><th>状态</th><th>评分</th>' +
+      '<th>近10</th><th>近20</th><th>近30</th><th>常态/10期</th>' +
+      '<th>当前连势</th><th>峰值中/错</th><th>下期</th></tr></thead>';
+    const body = rows.map((x, i) => {
+      const stateCls = x.state === '升温' || x.state === '偏热' ? 'is-hot'
+        : x.state === '降温' || x.state === '偏冷' ? 'is-cold'
+        : x.state === '稳定' ? 'is-steady' : 'is-low';
+      const scoreCls = x.score == null ? '' : x.score >= 55 ? 'is-good' : x.score < 48 ? 'is-bad' : '';
+      const winCell = (hits, rate, win) => x.n < win
+        ? '<td class="rt-num is-empty">—</td>'
+        : '<td class="rt-num"><b>' + hits + '</b><i>' + (rate == null ? '—' : rate + '%') + '</i></td>';
+      const streak = x.streak && x.streak.len
+        ? '<span class="rs-streak ' + (x.streak.dir === 'hit' ? 'hit' : 'miss') + '">连' +
+          (x.streak.dir === 'hit' ? '中' : '错') + ' ' + x.streak.len + '</span>'
+        : '<span class="rt-wait">—</span>';
+      const pred = x.ready
+        ? '<span class="rt-pred">' + escHtml(x.pred) + '</span>'
+        : '<span class="rt-wait">待发布</span>';
+      return '<tr class="rhythm-row' + (x.low ? ' is-low' : '') + '" title="' + escHtml(x.rhythm) + '">' +
+        '<td class="rt-name"><span class="rt-rank">' + pad2(i + 1) + '</span>' +
+          '<span class="rt-algo">' + escHtml(x.name) + '</span>' +
+          '<span class="rt-n">' + x.n + ' 期</span></td>' +
+        '<td><span class="rt-state ' + stateCls + '">' + x.state + '</span></td>' +
+        '<td class="rt-score ' + scoreCls + '">' + (x.score == null ? '—' : x.score) + '</td>' +
+        winCell(x.hit10, x.rate10, 10) +
+        winCell(x.hit20, x.rate20, 20) +
+        winCell(x.hit30, x.rate30, 30) +
+        '<td class="rt-avg">' + (x.avg10 == null ? '—' : x.avg10) + '</td>' +
+        '<td>' + streak + '</td>' +
+        '<td class="rt-peak"><b>' + x.peak.hit + '</b><i>/</i><b class="is-miss">' + x.peak.miss + '</b></td>' +
+        '<td>' + pred + '</td>' +
+        '</tr>';
+    }).join('');
+    $('#rhythmTable').innerHTML = head + '<tbody>' + body + '</tbody>';
+  }
+
+  function renderRhythmFoot(d, mk) {
+    const r = state.rhythm;
+    const bt = d.backtest || {};
+    const parts = [];
+    parts.push('共 ' + mk.counts.total + ' 个算法 · 可复核 ' + mk.counts.verified +
+      ' 个 · 已发布下期 ' + mk.counts.ready + ' 个' +
+      (mk.siteNextIssue ? ' · 上游已到 ' + mk.siteNextIssue + ' 期' : ''));
+    if (r.market === 'oe' && bt.oe) {
+      parts.push('本地 walk-forward ' + bt.oe.frames + ' 帧：节奏前三多数票 ' + bt.oe.top3 +
+        '% · 全池多数 ' + bt.oe.wide + '% · 单算法最佳 ' + bt.oe.best + '%');
+    } else if (r.market === 'bs' && bt.bs) {
+      parts.push('本地 walk-forward ' + bt.bs.frames + ' 帧：全池多数票 ' + bt.bs.wide +
+        '% · 单算法最佳 ' + bt.bs.best + '% · 前三多数 ' + bt.bs.top3 + '%');
+    } else if (r.market === 'combo' && bt.combo) {
+      parts.push('本地 walk-forward ' + bt.combo.frames + ' 帧：推荐双组 ' + bt.combo.pair +
+        '% · 恒对角 ' + bt.combo.diag + '% · 最高票单格 ' + bt.combo.cell + '%');
+      const dg = d.recommend && d.recommend.dg;
+      if (dg) {
+        parts.push(dg.mode === 'tilt'
+          ? '当前「' + dg.topCell + '」拿到 ' + (dg.votes[dg.topCell] || 0) + '/8 票，已达门槛，与结构搭档组成 ' + dg.cells.join(' + ')
+          : '当前无 ≥' + dg.gate + '/8 强票，保持结构底「大双 + 小单」');
+      }
+    }
+    $('#rhythmFoot').innerHTML = parts.map((p) => '<p>' + p + '</p>').join('');
+    $('#rhythmNote').textContent = (d.notes || []).join(' ');
+  }
+
+  function renderRhythm() {
+    const r = state.rhythm;
+    const d = r.data;
+    if (!d) return;
+    $('#rhythmTarget').textContent = d.targetIssue || '——';
+    $$('#rhythmTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === r.market));
+    const mk = d.markets && d.markets[r.market];
+    if (!mk) {
+      $('#rhythmCards').innerHTML = '';
+      $('#rhythmVotes').hidden = true;
+      $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">该玩法暂无可分析数据</td></tr></tbody>';
+      $('#rhythmFoot').innerHTML = '';
+      return;
+    }
+    renderRhythmCards(d);
+    renderRhythmVotes(d, mk);
+    renderRhythmTable(d, mk);
+    renderRhythmFoot(d, mk);
+  }
+
+  function openRhythmModal(mkt) {
+    const m = $('#rhythmModal');
+    if (!m) return;
+    if (mkt) state.rhythm.market = mkt;
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-modal-open');
+    requestAnimationFrame(() => m.classList.add('show'));
+    setTimeout(() => m.classList.add('show'), 40);
+    loadRhythm();
+    if (state.rhythm.timer) clearInterval(state.rhythm.timer);
+    state.rhythm.timer = setInterval(() => { if (!m.hidden) loadRhythm(true); }, 30000);
+  }
+
+  function closeRhythmModal() {
+    const m = $('#rhythmModal');
+    if (!m) return;
+    m.classList.remove('show');
+    m.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('is-modal-open');
+    if (state.rhythm.timer) { clearInterval(state.rhythm.timer); state.rhythm.timer = null; }
+    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
+  }
+
   /* ---------------- 账号入口 ---------------- */
   async function loadUser() {
     try {
@@ -2273,6 +2513,8 @@
       toggleUserPop(false);
       if (!$('#predModal').hidden) closePredModal();
       if (!$('#trendModal').hidden) closeTrendModal();
+      const rhythmModal = $('#rhythmModal');
+      if (rhythmModal && !rhythmModal.hidden) closeRhythmModal();
     });
 
     // 对错趋势比对弹框
@@ -2303,6 +2545,23 @@
       if (!nameCell) return;
       const tr = nameCell.closest('tr[data-id]');
       if (tr) selectTrendRow(tr.dataset.id);
+    });
+
+    // 算法规律分析弹框
+    const rhythmBtn = $('#rhythmBtn');
+    if (rhythmBtn) rhythmBtn.addEventListener('click', () => openRhythmModal(state.formula.market));
+    const dgRhythmBtn = $('#dgRhythmBtn');
+    if (dgRhythmBtn) dgRhythmBtn.addEventListener('click', () => openRhythmModal('combo'));
+    $('#rhythmClose').addEventListener('click', closeRhythmModal);
+    $('#rhythmRefresh').addEventListener('click', () => loadRhythm());
+    $('#rhythmModal').addEventListener('click', function (e) {
+      if (e.target === e.currentTarget) closeRhythmModal();
+    });
+    $('#rhythmTabs').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-mkt]');
+      if (!btn || state.rhythm.market === btn.dataset.mkt) return;
+      state.rhythm.market = btn.dataset.mkt;
+      renderRhythm();
     });
 
     // 算法方案：手动刷新 / 切换榜单

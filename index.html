@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=32">
+<link rel="stylesheet" href="assets/app.css?v=33">
 </head>
 <body>
 
@@ -178,6 +178,7 @@
         <span class="fp-target">下期 <b id="fpIssue">——</b></span>
         <span class="fp-status is-loading" id="fpStatus"><i class="dot"></i>同步中…</span>
         <button class="fp-trend" id="fpTrendBtn" type="button">趋势比对</button>
+        <button class="fp-trend fp-rhythm" id="rhythmBtn" type="button">规律分析</button>
         <button class="fp-log" id="fpLogBtn" type="button">预测记录</button>
         <button class="fp-sync" id="fpSync" type="button">刷新算法</button>
       </div>
@@ -227,6 +228,7 @@
       <div class="dg-head-side">
         <span class="fp-target">下期 <b id="dgIssue">——</b></span>
         <span class="fp-status is-loading" id="dgStatus"><i class="dot"></i>同步中…</span>
+        <button class="fp-log dg-rhythm" id="dgRhythmBtn" type="button">规律分析</button>
         <button class="fp-log" id="dgLogBtn" type="button">双组记录</button>
       </div>
     </header>
@@ -640,9 +642,37 @@
   </div>
 </div>
 
+<!-- 算法规律分析弹框 -->
+<div class="pred-modal-mask" id="rhythmModal" hidden>
+  <div class="pred-modal rhythm-modal" role="dialog" aria-modal="true" aria-labelledby="rhythmTitle">
+    <header class="pred-head">
+      <div class="pred-title">
+        <h3 id="rhythmTitle">算法规律分析</h3>
+        <p>RHYTHM REPORT · 一般几期中几期 · 下期 <b id="rhythmTarget">——</b></p>
+      </div>
+      <div class="pred-head-actions">
+        <button type="button" class="pred-refresh" id="rhythmRefresh">刷新</button>
+        <button type="button" class="pred-close" id="rhythmClose" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="rhythm-cards" id="rhythmCards"></div>
+    <div class="pred-tabs rhythm-tabs" id="rhythmTabs" role="group" aria-label="规律分析玩法切换">
+      <button type="button" data-mkt="oe" class="active">单双</button>
+      <button type="button" data-mkt="bs">大小</button>
+      <button type="button" data-mkt="combo">组合 · 双组</button>
+    </div>
+    <div class="rhythm-votes" id="rhythmVotes" hidden></div>
+    <div class="rhythm-scroll" id="rhythmScroll">
+      <table class="rhythm-table" id="rhythmTable"></table>
+    </div>
+    <div class="rhythm-foot" id="rhythmFoot"></div>
+    <p class="pred-note" id="rhythmNote">仅描述算法历史节奏，不写入预测账本，不保证未来结果。</p>
+  </div>
+</div>
+
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=45"></script>
+<script src="assets/app.js?v=46"></script>
 </body>
 </html>

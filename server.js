@@ -717,6 +717,9 @@ async function route(req, res) {
           return sendJSON(res, 200, formulas.trends(mk, limit));
         }
 
+        case 'rhythm':
+          return sendJSON(res, 200, formulas.rhythmPayload());
+
         case 'sync': {
           const mst = market.state();
           if (mst.closed) {
