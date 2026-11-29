@@ -22,6 +22,7 @@
     hist: { page: 1, limit: 20, q: '', size: 'all', parity: 'all' },
     charts: {},
     histRowsKey: '',
+    panelSig: '',
     pollTimer: null,
     tickTimer: null,
     market: null,
@@ -239,6 +240,7 @@
   function renderAll(d) {
     applySite(d.meta.site);
     applyMarket(d.meta.market);
+    applyPanels(d.meta.settings);
     renderLatest(d.latest, d);
     renderCountdownMeta(d.meta);
     renderKpis(d.stats, d.meta);
@@ -248,6 +250,57 @@
       (d.meta.coverage.days || 0) + ' 天 / ' + fmtInt(d.meta.coverage.total) + ' 期';
     $('#lastSync').textContent = clipTime(d.meta.lastSync);
     $('#footSync').textContent = '最近同步 ' + clipTime(d.meta.lastSync, true);
+  }
+
+  /* ---------------- 渲染：后台卡片开关 → 前端显隐与重排 ---------------- */
+  function applyPanels(settings) {
+    const cards = (settings && settings.cards) || {};
+    const on = (k) => (cards[k] === undefined ? true : !!cards[k]);
+    const toggle = (el, show) => { if (el) el.hidden = !show; };
+
+    const builtin = on('builtin');
+    const projection = on('projection');
+    const biPanel = $('#biPanel');
+    toggle(document.querySelector('#biPanel .bi-head'), builtin);
+    toggle(document.querySelector('#biPanel .bi-body'), builtin);
+    toggle($('#biProj'), projection);
+    toggle(biPanel, builtin || projection);
+    if (biPanel) biPanel.classList.toggle('bi-solo-proj', projection && !builtin);
+
+    const applyRow = (row, list) => {
+      if (!row) return;
+      let n = 0;
+      list.forEach(([k, el]) => {
+        if (!el) return;
+        const show = on(k);
+        el.hidden = !show;
+        if (show) n++;
+      });
+      row.dataset.count = String(n);
+      row.hidden = n === 0;
+      return n;
+    };
+    const rowA = [['trend', $('#chartTrendPanel')], ['structure', $('#chartDonutPanel')]];
+    const rowB = [['distribution', $('#chartSumPanel')], ['digit', $('#chartDigitPanel')], ['hour', $('#chartHourPanel')]];
+    applyRow($('#chartRowA'), rowA);
+    applyRow($('#chartRowB'), rowB);
+    toggle($('#formulaTablePanel'), on('formula_detail'));
+    toggle($('#drawHistoryPanel'), on('draw_history'));
+
+    const sig = [builtin, projection]
+      .concat(rowA.map(([k]) => on(k)))
+      .concat(rowB.map(([k]) => on(k)))
+      .concat([on('formula_detail'), on('draw_history')])
+      .map((v) => (v ? 1 : 0)).join('');
+    if (sig !== state.panelSig) {
+      state.panelSig = sig;
+      requestAnimationFrame(() => {
+        Object.keys(state.charts).forEach((k) => {
+          const ch = state.charts[k];
+          if (ch && ch.getDom() && ch.getDom().offsetParent !== null) ch.resize();
+        });
+      });
+    }
   }
 
   function renderLatest(latest, d) {
@@ -461,7 +514,7 @@
 
   function ec(id) {
     const dom = document.getElementById(id);
-    if (!dom) return null;
+    if (!dom || dom.offsetParent === null) return null; // 卡片被后台隐藏时不初始化，避免 0 尺寸画布
     if (!state.charts[id]) {
       state.charts[id] = echarts.init(dom, null, { renderer: 'canvas' });
     }
@@ -2593,7 +2646,10 @@
     window.addEventListener('resize', function () {
       clearTimeout(rz);
       rz = setTimeout(() => {
-        Object.keys(state.charts).forEach(k => state.charts[k].resize());
+        Object.keys(state.charts).forEach((k) => {
+          const ch = state.charts[k];
+          if (ch && ch.getDom() && ch.getDom().offsetParent !== null) ch.resize();
+        });
       }, 160);
     });
 

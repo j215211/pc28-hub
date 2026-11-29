@@ -311,6 +311,43 @@
 }
 .save-bar .sb-hint { font-size: 11.5px; color: var(--dim); }
 
+/* ---------- 大屏卡片 / 算法开关 ---------- */
+.card-switch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.algo-body { grid-template-columns: 1fr; }
+.algo-toolbar { display: flex; align-items: center; gap: 12px; }
+.algo-toolbar .ainput { max-width: 340px; }
+.algo-toolbar .hint { margin: 0; }
+.algo-list { display: grid; gap: 12px; }
+.algo-group { border: 1px solid rgba(88, 158, 255, .12); border-radius: 11px; background: rgba(6, 14, 27, .35); overflow: hidden; }
+.algo-group-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px; background: rgba(13, 26, 46, .45); border-bottom: 1px solid rgba(88, 158, 255, .08);
+}
+.algo-group-head b { font-size: 12.5px; }
+.algo-group-head .ag-meta { margin-left: 8px; font-size: 10.5px; color: var(--dim); }
+.algo-group-head .ag-meta i { font-style: normal; color: #f4c46a; }
+.algo-group-acts { display: flex; gap: 8px; }
+.algo-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 12px; padding: 10px 12px; }
+.algo-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  border-radius: 8px; border: 1px solid transparent; cursor: pointer; min-width: 0;
+}
+.algo-item:hover { background: rgba(88, 158, 255, .06); border-color: rgba(88, 158, 255, .12); }
+.algo-item input { width: 14px; height: 14px; accent-color: #2ee6d6; flex: none; }
+.algo-item .ai-name {
+  flex: 1; min-width: 0; font-size: 12px; color: #cfe0f5;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.algo-item .ai-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: var(--faint, #5b6c85); flex: none; }
+.algo-item.is-off .ai-name { color: var(--faint, #5b6c85); text-decoration: line-through; }
+.algo-item[hidden] { display: none; }
+.algo-empty { padding: 18px 4px; text-align: center; font-size: 11.5px; color: var(--dim); }
+@media (max-width: 980px) {
+  .card-switch-grid { grid-template-columns: 1fr; }
+  .algo-toolbar { flex-wrap: wrap; }
+  .algo-toolbar .ainput { max-width: none; flex: 1 1 100%; }
+}
+
 /* ---------- 弹框 ---------- */
 .amodal-mask {
   position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;

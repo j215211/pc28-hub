@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=35">
+<link rel="stylesheet" href="assets/app.css?v=36">
 </head>
 <body>
 
@@ -392,8 +392,8 @@
 
 
   <!-- 图表：走势 + 结构 -->
-  <section class="charts-row row-a">
-    <article class="panel chart-panel wide">
+  <section class="charts-row row-a" id="chartRowA">
+    <article class="panel chart-panel wide" id="chartTrendPanel">
       <header class="panel-head">
         <div>
           <h2>和值走势</h2>
@@ -408,7 +408,7 @@
       <div class="chart" id="chartTrend"></div>
     </article>
 
-    <article class="panel chart-panel">
+    <article class="panel chart-panel" id="chartDonutPanel">
       <header class="panel-head">
         <div>
           <h2>结构占比</h2>
@@ -430,8 +430,8 @@
   </section>
 
   <!-- 图表：分布 / 冷热 / 时段 -->
-  <section class="charts-row row-b">
-    <article class="panel chart-panel">
+  <section class="charts-row row-b" id="chartRowB">
+    <article class="panel chart-panel" id="chartSumPanel">
       <header class="panel-head">
         <div>
           <h2>和值分布</h2>
@@ -442,7 +442,7 @@
       <div class="chart" id="chartSum"></div>
     </article>
 
-    <article class="panel chart-panel">
+    <article class="panel chart-panel" id="chartDigitPanel">
       <header class="panel-head">
         <div>
           <h2>号码冷热</h2>
@@ -456,7 +456,7 @@
       <div class="chart" id="chartDigit"></div>
     </article>
 
-    <article class="panel chart-panel">
+    <article class="panel chart-panel" id="chartHourPanel">
       <header class="panel-head">
         <div>
           <h2>时段画像</h2>
@@ -512,7 +512,7 @@
   </section>
 
   <!-- 开奖明细 -->
-  <section class="panel table-panel">
+  <section class="panel table-panel" id="drawHistoryPanel">
     <header class="panel-head table-head">
       <div>
         <h2>开奖明细</h2>
@@ -700,6 +700,6 @@
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=49"></script>
+<script src="assets/app.js?v=50"></script>
 </body>
 </html>

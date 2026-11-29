@@ -14,6 +14,7 @@
     codes: { title: '授权码', tag: 'INVITE CODES' },
     logs: { title: '预测日志', tag: 'PREDICTION LEDGER' },
     builtin: { title: '内置共识', tag: 'LOCAL MATCHERS' },
+    algos: { title: '显示与算法', tag: 'CARDS & ALGORITHMS' },
     mail: { title: '邮件提醒', tag: 'MAIL ALERTS' },
     settings: { title: '平台设置', tag: 'PLATFORM SETTINGS' },
     sync: { title: '数据同步', tag: 'DATA PIPELINE' },
@@ -63,6 +64,7 @@
     rhythmLog: { page: 1, limit: 20 },
     builtin: { page: 1, limit: 20 },
     settings: null,
+    algos: null,
     syncLog: [],
     prompt: null,
     lastSyncAt: 0,
@@ -1057,6 +1059,8 @@
       if (el.type === 'checkbox') el.checked = !!settings[key];
       else el.value = settings[key] == null ? '' : settings[key];
     });
+    if (state.algos) renderAlgoList(settings.algo_disabled);
+    updateSwitchBadges();
     const cp = $('#codePrefix');
     if (cp) cp.placeholder = '默认 ' + (settings.code_prefix || 'PC28');
     const pass = $('#set-smtp_pass');
@@ -1067,10 +1071,111 @@
     }
   }
 
+  /* ---------------- 大屏卡片 / 算法开关 ---------------- */
+  const ALGO_GROUPS = [
+    { key: 'oe', label: '单双算法' },
+    { key: 'bs', label: '大小算法' },
+    { key: 'combo', label: '组合算法' },
+    { key: 'kill', label: '杀组算法' },
+  ];
+
+  function parseAlgoDisabled(txt) {
+    const out = { oe: [], bs: [], combo: [], kill: [] };
+    if (!txt) return out;
+    try {
+      const j = JSON.parse(txt);
+      for (const k of Object.keys(out)) {
+        if (Array.isArray(j[k])) out[k] = j[k].map(String);
+      }
+    } catch (e) { /* 配置损坏时全部视为启用 */ }
+    return out;
+  }
+
+  function collectAlgoDisabled() {
+    const out = {};
+    $$('#algoList input[data-algo]').forEach((el) => {
+      if (el.checked) return;
+      const key = el.dataset.algo;
+      const i = key.indexOf(':');
+      const mk = key.slice(0, i);
+      (out[mk] = out[mk] || []).push(key.slice(i + 1));
+    });
+    return out;
+  }
+
+  function renderAlgoList(disabledTxt) {
+    const box = $('#algoList');
+    if (!box) return;
+    const cat = state.algos;
+    if (!cat) { box.innerHTML = '<div class="algo-empty">算法目录加载中…</div>'; return; }
+    const off = parseAlgoDisabled(disabledTxt);
+    let html = '';
+    for (const g of ALGO_GROUPS) {
+      const group = cat[g.key] || { items: [] };
+      const items = group.items || [];
+      const offSet = new Set(off[g.key] || []);
+      const offN = items.filter((it) => offSet.has(String(it.id))).length;
+      html += '<div class="algo-group" data-market="' + g.key + '">' +
+        '<div class="algo-group-head">' +
+          '<div><b>' + esc(g.label) + '</b><span class="ag-meta">共 ' + items.length + ' 个 · 已停用 <i data-off="' + g.key + '">' + offN + '</i></span></div>' +
+          '<div class="algo-group-acts">' +
+            '<button type="button" class="abtn abtn-line abtn-sm" data-algo-all="' + g.key + '">全开</button>' +
+            '<button type="button" class="abtn abtn-line abtn-sm" data-algo-none="' + g.key + '">全停</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="algo-items">' +
+          (items.length ? items.map((it) => {
+            const on = !offSet.has(String(it.id));
+            return '<label class="algo-item' + (on ? '' : ' is-off') + '" data-algo-item="' + g.key + ':' + esc(it.id) + '">' +
+              '<input type="checkbox" data-algo="' + g.key + ':' + esc(it.id) + '"' + (on ? ' checked' : '') + '>' +
+              '<span class="ai-name" title="' + esc(it.name) + '">' + esc(it.name) + '</span>' +
+              '<span class="ai-id">#' + esc(it.id) + ' · ' + (Number(it.preds) || 0) + ' 期</span>' +
+            '</label>';
+          }).join('') : '<div class="algo-empty">暂无算法数据（需先抓取上游）</div>') +
+        '</div>' +
+      '</div>';
+    }
+    box.innerHTML = html;
+    applyAlgoFilter();
+    updateSwitchBadges();
+  }
+
+  function applyAlgoFilter() {
+    const box = $('#algoList');
+    if (!box) return;
+    const q = String(($('#algoSearch') && $('#algoSearch').value) || '').trim().toLowerCase();
+    $$('.algo-item', box).forEach((el) => {
+      el.hidden = !!q && !el.textContent.toLowerCase().includes(q);
+    });
+  }
+
+  function updateSwitchBadges() {
+    const cards = $$('[data-key^="card_"]');
+    const on = cards.filter((el) => el.checked).length;
+    const cardBadge = $('#cardOnBadge');
+    if (cardBadge) cardBadge.textContent = '已开启 ' + on + ' / ' + cards.length;
+    const offN = $$('#algoList input[data-algo]').filter((el) => !el.checked).length;
+    const allN = $$('#algoList input[data-algo]').length;
+    const algoBadge = $('#algoOffBadge');
+    if (algoBadge) algoBadge.textContent = allN ? '已停用 ' + offN + ' / ' + allN : '—';
+    const hint = $('#algoHint');
+    if (hint) hint.textContent = allN ? '共 ' + allN + ' 个算法，勾选为启用' : '—';
+  }
+
+  function syncAlgoGroupBadges() {
+    for (const g of ALGO_GROUPS) {
+      const box = $('#algoList [data-off="' + g.key + '"]');
+      if (!box) continue;
+      const items = $$('#algoList .algo-item input[data-algo^="' + g.key + ':"]');
+      box.textContent = items.filter((el) => !el.checked).length;
+    }
+  }
+
   async function loadSettings() {
     try {
       const d = await apiGet('settings');
       state.mailDefaultTpl = d.mailTemplateDefault || '';
+      if (d.algos) state.algos = d.algos;
       fillSettings(d.settings, d.secrets);
       const tpl = $('#set-mail_template');
       if (tpl && !tpl.value && state.mailDefaultTpl) {
@@ -1092,6 +1197,10 @@
       else if (el.type === 'number') out[key] = el.value === '' ? 0 : Number(el.value);
       else out[key] = el.value;
     });
+    // 算法开关：仅在算法列表已渲染时提交，避免未加载该页签时误清空停用名单
+    if ($('#algoList') && $('#algoList').querySelector('input[data-algo]')) {
+      out.algo_disabled = JSON.stringify(collectAlgoDisabled());
+    }
     // 密码留空表示保持原值
     if (out.smtp_pass === '') delete out.smtp_pass;
     return out;
@@ -1461,6 +1570,7 @@
     else if (tab === 'codes') loadCodes();
     else if (tab === 'logs') { loadLogs(); loadRhythmLedger(); }
     else if (tab === 'builtin') loadBuiltin();
+    else if (tab === 'algos') loadSettings();
     else if (tab === 'mail') { loadSettings().then(() => { loadMailStatus(); if ($('#mailPreviewState')) $('#mailPreviewState').textContent = '尚未预览'; }); }
     else if (tab === 'settings') { loadSettings(); }
     else if (tab === 'sync') loadSyncInfo();
@@ -1645,6 +1755,55 @@
     // 设置
     $('#settingsForm').addEventListener('submit', saveSettings);
 
+    // 显示与算法
+    if ($('#algosSaveBtn')) {
+      $('#algosSaveBtn').addEventListener('click', async () => {
+        const cards = $$('[data-key^="card_"]');
+        if (cards.length && cards.every((el) => !el.checked)) {
+          const ok = await askConfirm({
+            title: '全部卡片已关闭',
+            sub: 'ALL CARDS OFF',
+            msg: '保存后大屏将只保留顶部 KPI 概览与上游算法面板，确定继续？',
+            okText: '仍然保存',
+          });
+          if (!ok) return;
+        }
+        saveSettings(null, { btn: $('#algosSaveBtn'), hint: $('#algosSavedHint'), toastMsg: '显示与算法已保存' });
+      });
+    }
+    $$('[data-card-all], [data-card-none]').forEach((btn) => btn.addEventListener('click', () => {
+      const on = btn.hasAttribute('data-card-all');
+      $$('[data-key^="card_"]').forEach((el) => { el.checked = on; });
+      updateSwitchBadges();
+    }));
+    if ($('#algoList')) {
+      $('#algoList').addEventListener('change', (e) => {
+        const input = e.target.closest('input[data-algo]');
+        if (!input) return;
+        const item = input.closest('.algo-item');
+        if (item) item.classList.toggle('is-off', !input.checked);
+        syncAlgoGroupBadges();
+        updateSwitchBadges();
+      });
+      $('#algoList').addEventListener('click', (e) => {
+        const allBtn = e.target.closest('[data-algo-all]');
+        const noneBtn = e.target.closest('[data-algo-none]');
+        const btn = allBtn || noneBtn;
+        if (!btn) return;
+        const mk = allBtn ? allBtn.dataset.algoAll : noneBtn.dataset.algoNone;
+        const on = !!allBtn;
+        $$('#algoList input[data-algo^="' + mk + ':"]').forEach((el) => {
+          el.checked = on;
+          const item = el.closest('.algo-item');
+          if (item) item.classList.toggle('is-off', !on);
+        });
+        syncAlgoGroupBadges();
+        updateSwitchBadges();
+      });
+    }
+    if ($('#algoSearch')) $('#algoSearch').addEventListener('input', applyAlgoFilter);
+    $$('[data-key^="card_"]').forEach((el) => el.addEventListener('change', updateSwitchBadges));
+
     // 邮件提醒
     if ($('#mailSaveBtn')) $('#mailSaveBtn').addEventListener('click', saveMailSettings);
     if ($('#mailPreviewBtn')) $('#mailPreviewBtn').addEventListener('click', previewMail);
@@ -1761,7 +1920,7 @@
       return;
     }
     renderSyncLog();
-    apiGet('settings').then((d) => fillSettings(d.settings, d.secrets)).catch(() => {});
+    apiGet('settings').then((d) => { if (d.algos) state.algos = d.algos; fillSettings(d.settings, d.secrets); }).catch(() => {});
     const tab = (location.hash || '').replace('#', '');
     const target = TABS[tab] ? tab : 'overview';
     switchTab(target);

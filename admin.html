@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/auth.css?v=2">
-<link rel="stylesheet" href="assets/admin.css?v=7">
+<link rel="stylesheet" href="assets/admin.css?v=8">
 </head>
 <body class="admin-body">
 
@@ -59,6 +59,10 @@
       <button type="button" data-tab="builtin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/><path d="M10 10h4v4h-4z"/></svg>
         内置共识
+      </button>
+      <button type="button" data-tab="algos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="5" rx="1.6"/><rect x="4" y="11" width="16" height="4" rx="1.4"/><rect x="4" y="17" width="16" height="3" rx="1.2"/><path d="M7 6.5h.01M7 13h.01M7 18.5h.01"/></svg>
+        显示与算法
       </button>
 
       <div class="nav-label">平台</div>
@@ -483,6 +487,99 @@
             记录只保存聚合结论（双组覆盖、单双/大小倾向、覆盖估计），不保存任何上游算法名称与逐条预测。推演写入后不可改写；后续期数在上游发布前按票型衰减外推，开奖后自动逐期复核。
           </div>
         </article>
+      </section>
+
+      <!-- 显示与算法 -->
+      <section class="tab-panel" data-panel="algos">
+        <div class="aalert info show" style="margin-bottom:14px">
+          卡片开关控制大屏各模块显隐，保存后大屏下一轮刷新自动收起空行并重排；算法开关停用后，该算法立即退出共识 / 双组 / 规律分析 / 推演与前台展示，历史数据仍保留，可随时恢复。
+        </div>
+
+        <section class="set-section">
+          <div class="set-head">
+            <div><h4>大屏卡片</h4><p>关闭后前端隐藏该卡片；两个卡片都不显示时整行收起</p></div>
+            <div class="head-side">
+              <span class="badge b-gray" id="cardOnBadge">—</span>
+              <button type="button" class="abtn abtn-line abtn-sm" data-card-all>全部显示</button>
+              <button type="button" class="abtn abtn-line abtn-sm" data-card-none>全部隐藏</button>
+            </div>
+          </div>
+          <div class="set-body card-switch-grid">
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>内置共识</b><span>四路历史匹配融合与历史共识</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_builtin"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>未来推演</b><span>5–10 期推演表与历史推演</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_projection"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>和值走势</b><span>近 50 期和值折线与点位</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_trend"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>结构占比</b><span>大小 / 单双环图与四象占比</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_structure"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>和值分布</b><span>和值频次直方图</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_distribution"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>号码冷热</b><span>号码出现频次与遗漏</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_digit"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>时段画像</b><span>按开奖时段统计的大小单双倾向</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_hour"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>算法实测明细</b><span>上游算法逐期复核表</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_formula_detail"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            <div class="afield">
+              <div class="switch-row">
+                <div class="sr-main"><b>开奖明细</b><span>历史开奖记录与筛选分页</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="card_draw_history"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-section" style="margin-top:14px">
+          <div class="set-head">
+            <div><h4>算法开关</h4><p>取消勾选即停用；停用不删历史，恢复后按原数据继续统计</p></div>
+            <span class="badge b-amber" id="algoOffBadge">—</span>
+          </div>
+          <div class="set-body algo-body">
+            <div class="afield full algo-toolbar">
+              <input class="ainput" id="algoSearch" placeholder="按算法名称或 ID 过滤" autocomplete="off" spellcheck="false">
+              <span class="hint" id="algoHint">—</span>
+            </div>
+            <div class="full algo-list" id="algoList"><div class="a-empty">加载中…</div></div>
+          </div>
+        </section>
+
+        <div class="save-bar">
+          <span class="sb-hint" id="algosSavedHint">修改后点击保存，前端与算法立即按新开关生效。</span>
+          <button type="button" class="abtn abtn-primary" id="algosSaveBtn">保存显示与算法</button>
+        </div>
       </section>
 
       <!-- 邮件提醒 -->
@@ -916,6 +1013,6 @@
 </div>
 
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-<script src="assets/admin.js?v=17"></script>
+<script src="assets/admin.js?v=19"></script>
 </body>
 </html>

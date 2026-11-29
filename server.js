@@ -86,6 +86,18 @@ function publicSettings() {
     marketCloseEnabled: !!s.market_close_enabled,
     marketCloseStart: s.market_close_start,
     marketCloseEnd: s.market_close_end,
+    // 大屏卡片显隐开关：前端每轮概览按此动态布局
+    cards: {
+      builtin: !!s.card_builtin,
+      projection: !!s.card_projection,
+      trend: !!s.card_trend,
+      structure: !!s.card_structure,
+      distribution: !!s.card_distribution,
+      digit: !!s.card_digit,
+      hour: !!s.card_hour,
+      formula_detail: !!s.card_formula_detail,
+      draw_history: !!s.card_draw_history,
+    },
   };
 }
 
@@ -523,6 +535,7 @@ async function handleAdmin(req, res, p, u) {
   if (p === '/api/admin/settings' && method === 'GET') {
     const pl = settings.payload();
     pl.mailTemplateDefault = mailer.DEFAULT_TEMPLATE;
+    try { pl.algos = formulas.algoCatalog(); } catch (e) { pl.algos = null; }
     return sendJSON(res, 200, pl);
   }
   if (p === '/api/admin/settings' && method === 'POST') {
