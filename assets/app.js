@@ -1060,6 +1060,39 @@
       : p === '小' ? 'small' : '';
   }
 
+  function fpStabCls(s) {
+    return s === '稳' ? 'is-wen' : s === '成串' ? 'is-chuan' : 'is-qi';
+  }
+
+  // 三轨同向/分歧：组合拆分为主，原生宽池与内置四路只作旁证（第三层，不否决）
+  function renderFpTracks(mk, d, f, isSize) {
+    const el = $('#fpTracks');
+    if (!el) return;
+    const items = [];
+    if (f) {
+      items.push({ name: '组合拆分', pick: f.pick, note: f.modeText || '融合', main: true, state: f.pick ? 'ok' : 'idle' });
+      (f.support || []).forEach((s) => {
+        items.push({
+          name: s.key === 'native' ? (isSize ? '原生大小' : '原生单双') : '内置四路',
+          pick: s.pick,
+          note: s.pct != null ? s.pct + '%' : '旁证',
+          state: s.agree ? 'ok' : 'off',
+        });
+      });
+    } else {
+      const c = mk.consensus || {};
+      items.push({ name: '原生宽池', pick: c.pick, note: (c.pct || 0) + '%', main: true, state: c.pick ? 'ok' : 'idle' });
+      const bp = d && d.builtin && d.builtin.consensus && d.builtin.consensus[mk.key];
+      items.push({ name: '内置四路', pick: bp ? bp.pick : null, note: '旁证', state: bp ? 'ok' : 'idle' });
+    }
+    el.innerHTML = items.map((it) => (
+      '<span class="fp-track is-' + it.state + (it.main ? ' is-main' : '') + '">' +
+      '<i>' + escHtml(it.name) + '</i>' +
+      '<b class="' + fpPickClass(it.pick) + '">' + escHtml(it.pick || '—') + '</b>' +
+      '<em>' + escHtml(it.note) + '</em></span>'
+    )).join('');
+  }
+
   function fpStrip(recent) {
     if (!recent || !recent.length) return '<span class="fp-strip"></span>';
     return '<span class="fp-strip">' + recent.map((r, i) => {
@@ -1122,28 +1155,43 @@
     $$('.fp-market button').forEach((b) => b.classList.toggle('active', b.dataset.market === market));
     $('#fpHero').classList.toggle('is-size', isSize);
 
-    // —— 共识徽标 ——
+    // —— 主推荐：融合优先（组合拆分 + 形态簇 + 原生单双改判）——
+    // 原生宽池等权本地约 50%，组合拆分融合 399 帧 57.9%；融合有方向就展示融合方向，
+    // 原生宽池 / 内置四路只做同向旁证（第三层：不参与否决）。
+    const f = mk.fusion || null;
+    const fUse = f && f.pick ? f : null; // 融合尚未给出方向时退回原生宽池口径
     const noReady = !(c.ready > 0);
     const low = !noReady && (c.level === 'low' || !c.pick);
-    $('#fpHero').classList.toggle('is-wait', noReady);
+    const pick = fUse ? fUse.pick : (noReady || low ? null : c.pick);
+    const heroWait = !pick;
+    $('#fpHero').classList.toggle('is-wait', heroWait);
     const pickEl = $('#fpPick');
-    pickEl.className = 'fp-pick' + (noReady || low ? ' split' : ' ' + fpPickClass(c.pick));
-    pickEl.textContent = noReady ? '等待' : low ? '分歧' : c.pick;
+    pickEl.className = 'fp-pick' + (heroWait ? ' split' : ' ' + fpPickClass(pick));
+    pickEl.textContent = heroWait ? '等待' : pick;
 
     const lv = $('#fpLevel');
-    lv.className = 'fp-level ' + (noReady ? 'low' : (c.level || 'low'));
-    lv.textContent = noReady ? '待发布' : c.level === 'high' ? '高一致' : c.level === 'mid' ? '一般' : '分歧';
+    const lvKind = fUse
+      ? (fUse.agree >= 2 ? 'high' : fUse.agree === 1 ? 'mid' : 'low')
+      : (heroWait ? 'low' : (c.level || 'low'));
+    lv.className = 'fp-level ' + lvKind;
+    lv.textContent = fUse
+      ? (fUse.agree >= 2 ? '三轨一致' : fUse.agree === 1 ? '两轨一致' : '单轨建议')
+      : heroWait ? '待发布' : c.level === 'high' ? '高一致' : c.level === 'mid' ? '一般' : '分歧';
 
     const pool = c.pool || 0;
     const poolLabel = c.scope === 'all' ? '全部 ' + pool + ' 个算法' : 'Top ' + pool + ' 个算法';
-    if ($('#fpPoolLabel')) $('#fpPoolLabel').textContent = c.scope === 'all' ? '宽池共识' : 'TOP 10 共识';
-    if (noReady) {
+    if ($('#fpPoolLabel')) $('#fpPoolLabel').textContent = f ? '融合推荐 · 组合拆分' : (c.scope === 'all' ? '宽池共识' : 'TOP 10 共识');
+    if (!pick) {
       $('#fpPickSub').textContent = '站点尚未发布第 ' + (mk.targetIssue || d.targetIssue || '——') + ' 期预测，通常在开奖前 1–2 分钟更新';
-    } else if (low) {
-      $('#fpPickSub').textContent = poolLabel + '：' + labels[0] + ' ' + (counts[0] || 0) + ' · ' + labels[1] + ' ' + (counts[1] || 0) + '，未形成一致，建议观望';
+    } else if (fUse) {
+      const fc = fUse.counts || {};
+      $('#fpPickSub').textContent = '组合拆分 · ' + (fUse.modeText || '融合') +
+        ' · 池 ' + (fUse.pool || 0) + ' 个算法（' + labels[0] + ' ' + (fc[labels[0]] || 0) + ' · ' + labels[1] + ' ' + (fc[labels[1]] || 0) + '）' +
+        (fUse.agree >= 2 ? ' · 原生宽池与内置四路同向' : fUse.agree === 1 ? ' · 一路旁证同向' : ' · 旁证均不同向，仅按融合方向');
     } else {
       $('#fpPickSub').textContent = poolLabel + '中 ' + Math.max(counts[0] || 0, counts[1] || 0) + ' 个下期看「' + c.pick + '」';
     }
+    renderFpTracks(mk, d, fUse, isSize);
     $('#fpLabelA').textContent = labels[0];
     $('#fpLabelB').textContent = labels[1];
     $('#fpOddN').textContent = counts[0] || 0;
@@ -1158,7 +1206,8 @@
 
     const reasons = mk.reasons || [];
     $('#fpReasons').innerHTML = reasons.map((r) => '<li>' + escHtml(r) + '</li>').join('');
-    $('#fpSchemesLabel').textContent = noReady ? '综合评分最高的算法 · 下期预测待发布'
+    $('#fpSchemesLabel').textContent = !pick ? '综合评分最高的算法 · 下期预测待发布'
+      : fUse ? '与融合推荐「' + pick + '」同向的最优算法 · 含稳定性评分'
       : low ? '综合评分最高的算法' : '与推荐同向的最优算法 · ' + c.pick;
 
     // —— Top3 方案卡 ——
@@ -1173,19 +1222,27 @@
           : '—';
         const streakCls = s.streak && s.streak.dir === 'miss' ? 'miss' : 'hit';
         const n10 = Math.min(10, s.n || 10) || 10;
+        const ci = s.ciLo != null && s.ciHi != null ? s.ciLo + '–' + s.ciHi + '%' : '—';
+        const devTxt = s.dev == null ? '' : (s.dev > 0 ? '+' : '') + s.dev + 'pp';
+        const devCls = s.dev > 0 ? 'up' : s.dev < 0 ? 'down' : '';
         return '<article class="fp-scheme' + (i === 0 ? ' rank-1' : '') + '">' +
           '<div class="fs-head"><span class="fs-rank">0' + (i + 1) + '</span>' +
           '<span class="fs-name" title="' + escHtml(s.name) + '">' + escHtml(s.name) + '</span>' +
+          (s.stab ? '<span class="fs-stab ' + fpStabCls(s.stab) + '" title="按近 30 节点 5 期块错数离散度与连错≥3 成串率划分">' + escHtml(s.stab) + '</span>' : '') +
           '<span class="fs-score">' + s.score.toFixed(1) + '</span></div>' +
           '<div class="fs-pick-row"><span class="fs-pick ' + fpPickClass(s.pred) + '">' + escHtml(s.pred || '—') + '</span>' +
           '<span class="fs-pick-label">下期预测<b>' + (s.pred ? '第 ' + escHtml(mk.targetIssue || d.targetIssue || '—') + ' 期' : '待站点发布') + '</b></span></div>' +
           '<div class="fs-strip-row"><span>近 10 期</span>' + fpStrip((s.recent || []).slice(-10)) +
           '<b>' + s.hit10 + '/' + n10 + '</b></div>' +
           '<div class="fs-metrics">' +
-          '<div><i>近 20</i><b>' + (s.rate20 || 0) + '%</b></div>' +
+          '<div><i>近 20' + (devTxt ? ' <em class="fs-dev ' + devCls + '" title="近 20 命中率相对长期（最多 400 节点）命中率的偏差">' + devTxt + '</em>' : '') + '</i><b>' + (s.rate20 || 0) + '%</b></div>' +
           '<div><i>当前连续</i><b class="' + streakCls + '">' + streakTxt + '</b></div>' +
-          '<div><i>站内正确率</i><b>' + (s.acc || 0) + '%</b></div>' +
+          '<div title="近 20 命中率的 Wilson 95% 置信区间，越窄说明样本越可靠"><i>置信区间</i><b>' + ci + '</b></div>' +
           '</div>' +
+          '<div class="fs-risk"><span class="fs-risk-k">错期形态</span>' +
+          '<span class="fs-risk-v">离散 ' + (s.disp == null ? '—' : s.disp) + '</span>' +
+          '<span class="fs-risk-v">连错≥3 占 ' + (s.burst == null ? '—' : Math.round(s.burst * 100) + '%') + '</span>' +
+          '<span class="fs-risk-v">站内 ' + (s.acc || 0) + '%</span></div>' +
           '<div class="fs-nodes"><span class="fs-nodes-head">近期节点 · 预测 / 和值</span>' +
           (s.recent || []).slice(-4).reverse().map((n) => (
             '<div class="fs-node"><span class="fs-node-issue">' + escHtml(String(n.issue).slice(-4)) + '</span>' +
@@ -1236,15 +1293,20 @@
         const n10 = Math.min(10, r.n || 0) || 10;
         const scoreCls = r.score >= 55 ? 'hi' : r.score >= 42 ? 'mid' : 'lo';
         const name = escHtml(r.name);
+        const devTxt = r.dev == null ? '' : (r.dev > 0 ? '+' : '') + r.dev + 'pp';
+        const devCls = r.dev > 0 ? 'up' : r.dev < 0 ? 'down' : '';
+        const ciTxt = r.ciLo != null && r.ciHi != null ? ' · 95% CI ' + r.ciLo + '–' + r.ciHi + '%' : '';
         return '<tr class="' + (state.formula.tab === 'watch' ? 'is-warn' : '') + '">' +
           '<td class="fp-rank">' + rank + '</td>' +
           '<td><span class="fp-name" title="' + name + '">' + name + '</span><span class="fp-id">#' + escHtml(r.id) + '</span></td>' +
           '<td>' + pred + '</td>' +
           '<td>' + fpStrip((r.recent || []).slice(-10)) + '<span class="fp-strip-n">' + r.hit10 + '/' + n10 + '</span></td>' +
-          '<td title="' + r.hit20 + '/' + Math.min(20, r.n || 0) + '">' + r.rate20 + '%</td>' +
+          '<td title="近 20：' + r.hit20 + '/' + Math.min(20, r.n || 0) + ciTxt + '">' + r.rate20 + '%' +
+          (devTxt ? '<span class="fp-dev ' + devCls + '" title="近 20 相对长期命中率偏差">' + devTxt + '</span>' : '') + '</td>' +
           '<td>' + streak + '</td>' +
           '<td>' + (r.acc || 0) + '%</td>' +
-          '<td><span class="fp-score ' + scoreCls + '">' + r.score.toFixed(1) + '</span></td>' +
+          '<td><span class="fp-score ' + scoreCls + '">' + r.score.toFixed(1) + '</span>' +
+          (r.stab ? '<i class="fp-stab ' + fpStabCls(r.stab) + '">' + escHtml(r.stab) + '</i>' : '') + '</td>' +
           '<td class="fp-best"><span class="b-hit">' + (r.bestHit || 0) + '</span> / <span class="b-miss">' + (r.bestMiss || 0) + '</span></td>' +
           '<td><a class="fp-link" href="http://www.dabaisf.com:666/index.php?s=yuce&id=' + encodeURIComponent(r.id) + '" target="_blank" rel="noopener nofollow">查看</a></td>' +
           '</tr>';

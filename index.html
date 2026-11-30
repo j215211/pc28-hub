@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=47">
+<link rel="stylesheet" href="assets/app.css?v=48">
 </head>
 <body>
 
@@ -192,22 +192,23 @@
     <div class="fp-grid">
       <article class="fp-hero" id="fpHero">
         <div class="fp-hero-top">
-          <span class="fp-hero-label" id="fpPoolLabel">算法共识</span>
+          <span class="fp-hero-label" id="fpPoolLabel">融合推荐 · 组合拆分</span>
           <span class="fp-level" id="fpLevel">—</span>
         </div>
         <div class="fp-pick" id="fpPick">—</div>
         <div class="fp-pick-sub" id="fpPickSub">等待算法数据…</div>
+        <div class="fp-tracks" id="fpTracks"></div>
         <div class="fp-meter" aria-hidden="true">
           <span class="fp-meter-odd" id="fpMeterOdd"></span>
           <span class="fp-meter-even" id="fpMeterEven"></span>
         </div>
         <div class="fp-meter-legend">
           <span><span class="fp-legend-label" id="fpLabelA">单</span> <b id="fpOddN">0</b></span>
-          <span>加权一致度 <b id="fpPct">--%</b></span>
+          <span>原生宽池一致度 <b id="fpPct">--%</b></span>
           <span><span class="fp-legend-label" id="fpLabelB">双</span> <b id="fpEvenN">0</b></span>
         </div>
         <ul class="fp-reasons" id="fpReasons"></ul>
-        <p class="fp-disclaimer">算法为站点公开测试数据，历史命中不代表未来结果，仅供数据研究参考。</p>
+        <p class="fp-disclaimer">推荐口径：组合算法四格拆分单双 / 大小 + 形态簇去重投票，原生宽池与内置四路仅作同向旁证、不否决；卡片按稳定性评分排序，不再为连中加分。算法为站点公开测试数据，历史命中不代表未来结果，仅供数据研究参考。</p>
       </article>
 
       <div class="fp-schemes-wrap">
@@ -810,6 +811,6 @@
 </div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=64"></script>
+<script src="assets/app.js?v=65"></script>
 </body>
 </html>

@@ -655,6 +655,26 @@ body { min-height: 100vh; overflow-x: hidden; }
 .fp-hero.is-wait .fp-pick { color: #8ba2bf; }
 .fp-hero.is-wait .fp-meter span { opacity: .28; }
 .fp-pick-sub { font-size: 11px; color: var(--muted); line-height: 1.55; }
+/* 三轨同意度：组合拆分为主，原生宽池 / 内置四路只作旁证 */
+.fp-tracks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fp-track {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 7px;
+  font-size: 9.5px; color: var(--dim); white-space: nowrap;
+  background: rgba(8, 18, 33, .5); border: 1px solid rgba(88, 158, 255, .12);
+}
+.fp-track i { font-style: normal; letter-spacing: .04em; }
+.fp-track b { font-family: var(--font-num); font-size: 12px; font-weight: 700; color: #c3d8f4; }
+.fp-track em { font-style: normal; font-family: var(--font-num); font-size: 9px; color: var(--faint); }
+.fp-track b.odd { color: #ffd49a; }
+.fp-track b.even { color: #9cc0ff; }
+.fp-track b.big { color: #ffb3c0; }
+.fp-track b.small { color: #8df0dc; }
+.fp-track.is-main { border-color: rgba(46, 230, 214, .32); background: rgba(46, 230, 214, .07); }
+.fp-track.is-main i { color: #8df0dc; }
+.fp-track.is-ok { border-color: rgba(52, 211, 153, .26); }
+.fp-track.is-off { border-color: rgba(255, 95, 126, .22); opacity: .82; }
+.fp-track.is-off em { color: #ff9db0; }
+.fp-track.is-idle { opacity: .6; }
 .fp-meter { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin: 14px 0 6px; background: rgba(88, 158, 255, .1); }
 .fp-meter span { display: block; height: 100%; width: 0; transition: width .6s cubic-bezier(.3, 1, .4, 1); }
 .fp-meter-odd { background: linear-gradient(90deg, #f4c46a, #ffb35c); }
@@ -697,6 +717,13 @@ body { min-height: 100vh; overflow-x: hidden; }
 .fp-scheme.rank-1 .fs-rank { color: #7fe9d3; border-color: rgba(52, 211, 153, .35); }
 .fs-name { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; color: #e6f1ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fs-score { font-family: var(--font-num); font-size: 15px; color: var(--cyan); }
+.fs-stab {
+  flex: none; font-style: normal; font-size: 8.5px; line-height: 1; padding: 3px 5px; border-radius: 5px;
+  border: 1px solid rgba(88, 158, 255, .18); color: var(--dim);
+}
+.fs-stab.is-wen { color: #8df0dc; border-color: rgba(52, 211, 153, .32); background: rgba(52, 211, 153, .08); }
+.fs-stab.is-qi { color: #ffd49a; border-color: rgba(244, 196, 106, .3); background: rgba(244, 196, 106, .08); }
+.fs-stab.is-chuan { color: #ff9db0; border-color: rgba(255, 95, 126, .32); background: rgba(255, 95, 126, .08); }
 .fs-pick-row { display: flex; align-items: center; gap: 9px; }
 .fs-pick {
   width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
@@ -721,6 +748,13 @@ body { min-height: 100vh; overflow-x: hidden; }
 .fs-metrics b { display: block; margin-top: 2px; font-family: var(--font-num); font-size: 12.5px; color: #dcebff; font-weight: 600; white-space: nowrap; }
 .fs-metrics b.hit { color: #8df0dc; }
 .fs-metrics b.miss { color: #ff9db0; }
+.fs-metrics i .fs-dev { font-style: normal; font-family: var(--font-num); font-size: 8px; color: var(--faint); }
+.fs-metrics i .fs-dev.up { color: #8df0dc; }
+.fs-metrics i .fs-dev.down { color: #ff9db0; }
+/* 错期形态：离散度 / 连错≥3 占比 / 站内正确率 */
+.fs-risk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 9px; color: var(--dim); }
+.fs-risk-k { letter-spacing: .06em; color: var(--faint); }
+.fs-risk-v { font-family: var(--font-num); color: #9fb6d4; }
 .fs-nodes { display: flex; flex-direction: column; gap: 1px; padding: 5px 7px; border-radius: 7px; background: rgba(4, 10, 19, .38); border: 1px solid rgba(88, 158, 255, .08); }
 .fs-nodes-head { font-size: 8.5px; color: var(--faint); letter-spacing: .06em; padding-bottom: 3px; }
 .fs-node { display: flex; align-items: center; gap: 7px; font-size: 9.5px; color: var(--dim); padding: 2px 0; border-top: 1px dashed rgba(88, 158, 255, .07); }
@@ -802,6 +836,16 @@ body { min-height: 100vh; overflow-x: hidden; }
 .fp-score.hi { color: var(--cyan); }
 .fp-score.mid { color: #d7e8ff; }
 .fp-score.lo { color: var(--muted); }
+.fp-stab {
+  display: inline-block; margin-left: 5px; font-style: normal; font-size: 8.5px; line-height: 1;
+  padding: 2px 4px; border-radius: 4px; border: 1px solid rgba(88, 158, 255, .18); color: var(--dim);
+}
+.fp-stab.is-wen { color: #8df0dc; border-color: rgba(52, 211, 153, .3); }
+.fp-stab.is-qi { color: #ffd49a; border-color: rgba(244, 196, 106, .28); }
+.fp-stab.is-chuan { color: #ff9db0; border-color: rgba(255, 95, 126, .3); }
+.fp-dev { margin-left: 4px; font-family: var(--font-num); font-size: 9px; color: var(--faint); }
+.fp-dev.up { color: #8df0dc; }
+.fp-dev.down { color: #ff9db0; }
 .fp-best { color: var(--muted); font-family: var(--font-num); font-size: 11px; }
 .fp-best .b-hit { color: #8df0dc; }
 .fp-best .b-miss { color: #ff9db0; }
