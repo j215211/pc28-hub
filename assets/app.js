@@ -2533,6 +2533,36 @@
     return s.length > 4 ? s.slice(-4) : s;
   }
 
+  /** 连长分布行：2 连起，逐档显示出现次数（空档也保留，便于看尾部） */
+  function rhythmRunRow(label, cls, list) {
+    if (!list || !list.length) {
+      return '<div class="rl-run-row"><span class="rl-run-tag ' + cls + '">' + label + '</span>' +
+        '<span class="rl-run-empty">暂无 2 连及以上</span></div>';
+    }
+    const chips = list.map((r) =>
+      '<span class="rl-run-chip ' + cls + (r.n ? '' : ' is-zero') + '" title="恰好' + label +
+      r.len + '期：' + r.n + ' 次">' + r.len + '连<b>' + r.n + '次</b></span>'
+    ).join('');
+    return '<div class="rl-run-row"><span class="rl-run-tag ' + cls + '">' + label + '</span>' +
+      '<div class="rl-run-chips">' + chips + '</div></div>';
+  }
+
+  function renderRhythmRuns(s) {
+    const box = $('#rlRuns');
+    if (!box) return;
+    const runs = s && s.runs;
+    if (!runs || (!runs.hit.length && !runs.miss.length)) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML =
+      '<div class="rl-runs-head"><span>连长分布</span><i>自入账以来 · 只计 2 连及以上</i></div>' +
+      rhythmRunRow('连中', 'is-hit', runs.hit) +
+      rhythmRunRow('连错', 'is-miss', runs.miss);
+  }
+
   function renderRhythmLedger(d) {
     const box = $('#rhythmLedger');
     if (!box) return;
@@ -2559,6 +2589,7 @@
     $('#rlBestHitSub').textContent = s.bestHitIssue ? '期号 ' + rhythmIssueShort(s.bestHitIssue) : '暂无';
     $('#rlBestMiss').textContent = String(s.bestMiss || 0);
     $('#rlBestMissSub').textContent = s.bestMissIssue ? '期号 ' + rhythmIssueShort(s.bestMissIssue) : '暂无';
+    renderRhythmRuns(s);
     const chips = (led.recent || []).map((rec) => {
       const cls = rec.settled ? (rec.hit ? 'is-hit' : 'is-miss') : 'is-pend';
       const mark = rec.settled ? (rec.hit ? '中' : '错') : '待';
