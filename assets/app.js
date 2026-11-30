@@ -33,7 +33,7 @@
     pred: { data: null, market: 'oe', loading: false },
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
-    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
+    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, shadowOpen: false, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null }, shadowHist: { open: false, track: 'sum5', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
     scratch: { enabled: null, issue: '', layer: null, modalLayer: null },
     sim: {
       data: null, loading: false, timer: null,
@@ -2621,6 +2621,63 @@
     $('#rlChips').innerHTML = chips || '<span class="rt-wait">本期推荐入账后显示</span>';
   }
 
+  /** 影子赛道命中率相对基线的着色：>= +3pp 高亮，<= -3pp 压低 */
+  function shadowRateCls(rate, baseline) {
+    const b = parseFloat(String(baseline || '').replace('%', ''));
+    if (rate == null || !isFinite(b)) return '';
+    if (rate >= b + 3) return ' is-up';
+    if (rate <= b - 3) return ' is-down';
+    return '';
+  }
+
+  function shadowCardHtml(t) {
+    const rate = t.hitRate == null ? '—' : t.hitRate + '%';
+    const streak = t.streak || {};
+    const streakTxt = streak.dir && streak.len ? (streak.dir === 'hit' ? '连中 ' : '连错 ') + streak.len : '—';
+    const recentTxt = t.recentHitRate == null ? '近 30 期 —' : '近 30 期 ' + t.recentHitRate + '%（' + t.recentHits + '/' + t.recent + '）';
+    const chips = (t.recent || []).map((rec) => {
+      const cls = rec.settled ? (rec.hit ? 'is-hit' : 'is-miss') : 'is-pend';
+      const mark = rec.settled ? (rec.hit ? '中' : '错') : '待';
+      const title = rec.issue + ' · ' + rec.pick + (rec.settled && rec.actual ? ' → ' + rec.actual : '');
+      return '<span class="sh-chip ' + cls + '" title="' + escHtml(title) + '">' +
+        '<i>' + rhythmIssueShort(rec.issue) + '</i><b>' + escHtml(rec.pick) + '</b>' + mark + '</span>';
+    }).join('');
+    return '<article class="sh-card" data-track="' + t.key + '">' +
+      '<div class="sh-card-head">' +
+        '<div class="sh-name"><b>' + escHtml(t.name) + '</b><span>' + escHtml(t.sub || '') + '</span></div>' +
+        '<div class="sh-rate' + shadowRateCls(t.hitRate, t.baseline) + '"><b>' + rate + '</b><i>命中率</i></div>' +
+      '</div>' +
+      '<div class="sh-meta">' +
+        '<span>已复核 <b>' + (t.settled || 0) + '</b> 期</span>' +
+        '<span>命中 <b>' + (t.hits || 0) + '</b> 期</span>' +
+        '<span>待开奖 <b>' + (t.pending || 0) + '</b></span>' +
+        '<span>基线 ' + escHtml(t.baseline || '—') + '</span>' +
+      '</div>' +
+      '<div class="sh-trend"><span>' + recentTxt + '</span><span>当前 ' + streakTxt + '</span></div>' +
+      '<div class="sh-chips">' + (chips || '<span class="rt-wait">本期候选入账后显示</span>') + '</div>' +
+      '<div class="sh-foot"><span class="sh-flag">0 权重</span>' +
+        '<button type="button" class="sh-more" data-track="' + t.key + '">明细 ›</button></div>' +
+      '</article>';
+  }
+
+  function renderShadowLab(d) {
+    const box = $('#shadowLab');
+    if (!box) return;
+    const sh = d && d.shadow;
+    if (!sh || !sh.groups || !sh.groups.length) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    $('#shUpdated').textContent = sh.updated ? '更新 ' + sh.updated : '—';
+    $('#shGroups').innerHTML = sh.groups.map((g) =>
+      '<section class="sh-group">' +
+        '<div class="sh-group-head"><span>' + escHtml(g.name) + '</span><i>' + g.tracks.length + ' 条候选口径</i></div>' +
+        '<div class="sh-cards">' + g.tracks.map(shadowCardHtml).join('') + '</div>' +
+      '</section>'
+    ).join('');
+  }
+
   function renderRhythmVotes(d, mk) {
     const box = $('#rhythmVotes');
     if (state.rhythm.market !== 'combo' || !d.recommend || !d.recommend.dg) {
@@ -3028,25 +3085,210 @@
     const h = state.rhythm.history;
     if (h.open === open) return;
     h.open = open;
+    if (open && state.rhythm.shadowHist.open) {
+      const sh = state.rhythm.shadowHist;
+      sh.open = false;
+      sh.armed = false;
+      if (sh.clearTimer) { clearTimeout(sh.clearTimer); sh.clearTimer = null; }
+    }
     renderRhythm();
     if (open) loadRhythmHistory(true);
+  }
+
+  function shadowHistRow(rec) {
+    const actual = rec.settled
+      ? escHtml(rec.actual || '—')
+      : '<span class="rt-wait">待开奖</span>';
+    const res = rec.settled
+      ? (rec.hit ? '<span class="rh-res is-hit">命中</span>' : '<span class="rh-res is-miss">未中</span>')
+      : '<span class="rh-res is-pend">待复核</span>';
+    return '<tr>' +
+      '<td class="rh-c-issue"><span class="rh-issue">' + escHtml(rec.issue) + '</span></td>' +
+      '<td class="rh-c-time"><span class="rh-time">' + escHtml(rec.at || '—') + '</span></td>' +
+      '<td><span class="rh-pick">' + escHtml(rec.pick) + '</span></td>' +
+      '<td class="rh-sum">' + (rec.sum == null ? '—' : rec.sum) + '</td>' +
+      '<td class="rh-c-act"><span class="rh-act">' + actual + '</span></td>' +
+      '<td>' + res + '</td>' +
+      '</tr>';
+  }
+
+  function renderShadowHistory() {
+    const h = state.rhythm.shadowHist;
+    const table = $('#shHistoryTable');
+    if (!table) return;
+    const back = $('#shHistoryBack');
+    if (back) back.textContent = state.rhythm.shadowOpen ? '‹ 返回影子' : '‹ 返回分析';
+    $('#shHistoryTitle').textContent = '影子明细 · ' + (h.name || '') + (h.sub ? ' · ' + h.sub : '');
+    $('#shHistoryCount').textContent = h.error
+      ? '加载失败'
+      : (h.total
+        ? '已加载 ' + h.rows.length + ' / ' + h.total + ' 期' + (h.baseline ? ' · 基线 ' + h.baseline : '')
+        : '暂无记录');
+    const head = '<thead><tr>' +
+      '<th class="rh-c-issue">期号</th><th class="rh-c-time">记录时间</th>' +
+      '<th>候选</th><th>和值</th><th class="rh-c-act">实际</th><th>结果</th></tr></thead>';
+    let body;
+    if (h.loading && !h.rows.length) {
+      body = '<tbody><tr><td colspan="6" class="t-empty">正在读取影子记录…</td></tr></tbody>';
+    } else if (h.error) {
+      body = '<tbody><tr><td colspan="6" class="t-empty">加载失败：' + escHtml(h.error) + '</td></tr></tbody>';
+    } else if (!h.rows.length) {
+      body = '<tbody><tr><td colspan="6" class="t-empty">暂无影子记录，本期候选入账后自动累积</td></tr></tbody>';
+    } else {
+      body = '<tbody>' + h.rows.map(shadowHistRow).join('') + '</tbody>';
+    }
+    table.innerHTML = head + body;
+    const more = $('#shHistoryMore');
+    const done = h.rows.length >= h.total;
+    more.disabled = h.loading || done;
+    more.textContent = done ? '已全部加载' : (h.loading ? '加载中…' : '加载更多');
+    const clearBtn = $('#shHistoryClear');
+    if (clearBtn) {
+      clearBtn.hidden = !(state.user && state.user.role === 'admin');
+      clearBtn.disabled = h.loading || h.clearing || !h.total;
+      clearBtn.classList.toggle('is-armed', !!h.armed);
+      clearBtn.textContent = h.clearing ? '清空中…' : (h.armed ? '再点确认' : '清空赛道');
+    }
+  }
+
+  async function loadShadowHistory(reset) {
+    const h = state.rhythm.shadowHist;
+    if (h.loading) return;
+    if (reset) {
+      h.page = 0;
+      h.total = 0;
+      h.rows = [];
+    }
+    h.error = '';
+    h.loading = true;
+    renderShadowHistory();
+    try {
+      const d = await api({ action: 'shadow/history', track: h.track, page: h.page + 1, limit: 20 });
+      h.page = d.page || (h.page + 1);
+      h.total = d.total || 0;
+      h.name = d.name || h.name;
+      h.sub = d.sub || '';
+      h.baseline = d.baseline || '';
+      h.rows = reset ? (d.rows || []) : h.rows.concat(d.rows || []);
+    } catch (e) {
+      h.error = e.message;
+    } finally {
+      h.loading = false;
+      renderShadowHistory();
+    }
+  }
+
+  /** 管理员清空当前影子赛道；两次点击确认，避免误触 */
+  async function clearShadowHistory() {
+    const h = state.rhythm.shadowHist;
+    if (!state.user || state.user.role !== 'admin' || h.loading || h.clearing) return;
+    if (!h.armed) {
+      h.armed = true;
+      renderShadowHistory();
+      if (h.clearTimer) clearTimeout(h.clearTimer);
+      h.clearTimer = setTimeout(() => {
+        h.armed = false;
+        h.clearTimer = null;
+        renderShadowHistory();
+      }, 4000);
+      toast('再次点击「再点确认」清空当前影子赛道的历史记录');
+      return;
+    }
+    if (h.clearTimer) { clearTimeout(h.clearTimer); h.clearTimer = null; }
+    h.armed = false;
+    h.clearing = true;
+    renderShadowHistory();
+    try {
+      const res = await fetch('/api/admin/shadow/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ track: h.track, confirm: 'CLEAR' }),
+      });
+      let d = null;
+      try { d = await res.json(); } catch (e) { /* ignore */ }
+      if (!res.ok || !d || d.ok === false) {
+        throw new Error((d && d.msg) || ('HTTP ' + res.status));
+      }
+      h.page = 0;
+      h.total = 0;
+      h.rows = [];
+      toast('已清空影子赛道 ' + (d.cleared || 0) + ' 条记录，本期候选会继续自动入账');
+      await loadRhythm(true);
+    } catch (e) {
+      toast('清空失败：' + e.message, 'error');
+    } finally {
+      h.clearing = false;
+      loadShadowHistory(true);
+    }
+  }
+
+  function setShadowHistory(open, track) {
+    const h = state.rhythm.shadowHist;
+    if (track) h.track = track;
+    if (h.open === open && !track) return;
+    h.open = open;
+    if (!open) {
+      h.armed = false;
+      if (h.clearTimer) { clearTimeout(h.clearTimer); h.clearTimer = null; }
+    } else if (state.rhythm.history.open) {
+      const rh = state.rhythm.history;
+      rh.open = false;
+      rh.armed = false;
+      if (rh.clearTimer) { clearTimeout(rh.clearTimer); rh.clearTimer = null; }
+    }
+    renderRhythm();
+    if (open) loadShadowHistory(true);
+  }
+
+  /** 进入/退出影子实验室整页视图（不占主分析版面） */
+  function setShadowOpen(open) {
+    const r = state.rhythm;
+    r.shadowOpen = !!open;
+    if (open) {
+      const rh = r.history;
+      rh.open = false;
+      rh.armed = false;
+      if (rh.clearTimer) { clearTimeout(rh.clearTimer); rh.clearTimer = null; }
+      const sh = r.shadowHist;
+      sh.open = false;
+      sh.armed = false;
+      if (sh.clearTimer) { clearTimeout(sh.clearTimer); sh.clearTimer = null; }
+    }
+    renderRhythm();
+    if (open && !r.data) loadRhythm();
   }
 
   function renderRhythm() {
     const r = state.rhythm;
     const d = r.data;
     const hist = r.history.open;
+    const shHist = !!r.shadowHist.open;
+    const shOpen = !!r.shadowOpen;
+    const hideMain = hist || shHist || shOpen;
     if (d) $('#rhythmTarget').textContent = d.targetIssue || '——';
     $$('#rhythmTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === r.market));
+    $('#rhythmTabs').hidden = shOpen;
     $('#rhythmHistory').hidden = !hist;
-    $('#rhythmCards').hidden = hist;
-    $('#rhythmSummary').hidden = hist;
-    $('#rhythmVotes').hidden = hist;
-    $('#rhythmScroll').hidden = hist;
-    $('#rhythmFoot').hidden = hist;
+    $('#shadowHistory').hidden = !shHist;
+    $('#shadowLab').hidden = true;
+    $('#rhythmCards').hidden = hideMain;
+    $('#rhythmSummary').hidden = hideMain;
+    $('#rhythmVotes').hidden = hideMain;
+    $('#rhythmScroll').hidden = hideMain;
+    $('#rhythmFoot').hidden = hideMain;
     if (hist) {
       if (d) renderRhythmLedger(d);
       renderRhythmHistory();
+      return;
+    }
+    if (shHist) {
+      $('#rhythmLedger').hidden = true;
+      renderShadowHistory();
+      return;
+    }
+    if (shOpen) {
+      $('#rhythmLedger').hidden = true;
+      if (d) renderShadowLab(d);
       return;
     }
     if (!d) return;
@@ -3056,6 +3298,7 @@
       $('#rhythmSummary').hidden = true;
       $('#rhythmVotes').hidden = true;
       $('#rhythmLedger').hidden = true;
+      $('#shadowLab').hidden = true;
       $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">该玩法暂无可分析数据</td></tr></tbody>';
       $('#rhythmFoot').innerHTML = '';
       return;
@@ -3072,7 +3315,9 @@
     const m = $('#rhythmModal');
     if (!m) return;
     if (mkt) state.rhythm.market = mkt;
+    state.rhythm.shadowOpen = false;
     state.rhythm.history = { open: false, page: 0, total: 0, loading: false, rows: [], error: '' };
+    state.rhythm.shadowHist = { open: false, track: 'sum5', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null };
     m.hidden = false;
     m.setAttribute('aria-hidden', 'false');
     document.body.classList.add('is-modal-open');
@@ -3728,6 +3973,11 @@
     if (dgRhythmBtn) dgRhythmBtn.addEventListener('click', () => openRhythmModal('combo'));
     $('#rhythmClose').addEventListener('click', closeRhythmModal);
     $('#rhythmRefresh').addEventListener('click', () => loadRhythm());
+    const rhythmShadowBtn = $('#rhythmShadowBtn');
+    if (rhythmShadowBtn) rhythmShadowBtn.addEventListener('click', () => {
+      const r = state.rhythm;
+      setShadowOpen(r.shadowOpen && !r.shadowHist.open ? false : true);
+    });
     $('#rhythmModal').addEventListener('click', function (e) {
       if (e.target === e.currentTarget) closeRhythmModal();
     });
@@ -3758,6 +4008,20 @@
     if (rhMore) rhMore.addEventListener('click', () => loadRhythmHistory(false));
     const rhClear = $('#rhHistoryClear');
     if (rhClear) rhClear.addEventListener('click', clearRhythmHistory);
+    const shadowLabEl = $('#shadowLab');
+    if (shadowLabEl) shadowLabEl.addEventListener('click', function (e) {
+      const btn = e.target.closest('.sh-more');
+      if (!btn) return;
+      setShadowHistory(true, btn.dataset.track);
+    });
+    const shBack = $('#shHistoryBack');
+    if (shBack) shBack.addEventListener('click', () => setShadowHistory(false));
+    const shadowBack = $('#shBack');
+    if (shadowBack) shadowBack.addEventListener('click', () => setShadowOpen(false));
+    const shMore = $('#shHistoryMore');
+    if (shMore) shMore.addEventListener('click', () => loadShadowHistory(false));
+    const shClear = $('#shHistoryClear');
+    if (shClear) shClear.addEventListener('click', clearShadowHistory);
 
     // 模拟投注：历史弹框
     const simHistBtn = $('#simHistoryBtn');

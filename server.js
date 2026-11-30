@@ -517,6 +517,12 @@ async function handleAdmin(req, res, p, u) {
     formulas.resetRhythmCache();
     return sendJSON(res, 200, r);
   }
+  if (p === '/api/admin/shadow/clear' && method === 'POST') {
+    const body = await readBody(req);
+    const r = admin.clearShadow(body, actor, req);
+    formulas.resetRhythmCache();
+    return sendJSON(res, 200, r);
+  }
   if (p === '/api/admin/builtin' && method === 'GET') {
     return sendJSON(res, 200, formulas.builtinAdmin({
       limit: q.get('limit'), offset: q.get('offset'),
@@ -779,6 +785,19 @@ async function route(req, res) {
           const lim = parseInt(u.searchParams.get('limit') || '20', 10) || 20;
           return sendJSON(res, 200, formulas.rhythmHistory({
             market: mk, page: pg, limit: lim,
+            result: u.searchParams.get('result') || '',
+          }));
+        }
+
+        case 'shadow':
+          return sendJSON(res, 200, formulas.shadowPayload());
+
+        case 'shadow/history': {
+          const tr = u.searchParams.get('track') || 'sum5';
+          const pg = parseInt(u.searchParams.get('page') || '1', 10) || 1;
+          const lim = parseInt(u.searchParams.get('limit') || '20', 10) || 20;
+          return sendJSON(res, 200, formulas.shadowHistory({
+            track: tr, page: pg, limit: lim,
             result: u.searchParams.get('result') || '',
           }));
         }

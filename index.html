@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=52">
+<link rel="stylesheet" href="assets/app.css?v=56">
 </head>
 <body>
 
@@ -688,6 +688,7 @@
         <p>RHYTHM REPORT · 上游组合算法拆分单双/大小 · 下期 <b id="rhythmTarget">——</b></p>
       </div>
       <div class="pred-head-actions">
+        <button type="button" class="pred-refresh" id="rhythmShadowBtn" title="影子实验室：本地候选赛道，0 权重，不参与推荐"><span class="rs-long">影子实验室</span><span class="rs-short">影子</span></button>
         <button type="button" class="pred-refresh" id="rhythmRefresh">刷新</button>
         <button type="button" class="pred-close" id="rhythmClose" aria-label="关闭">×</button>
       </div>
@@ -719,6 +720,16 @@
       <div class="rl-runs" id="rlRuns" hidden></div>
       <div class="rl-recent" id="rlChips"></div>
     </div>
+    <div class="shadow-lab" id="shadowLab" hidden>
+      <div class="sh-head">
+        <button type="button" class="sh-back" id="shBack">‹ 返回分析</button>
+        <span class="sh-tag">影子实验室</span>
+        <span class="sh-dim">0 权重 · 本地自建候选</span>
+        <span class="sh-updated" id="shUpdated">—</span>
+      </div>
+      <p class="sh-note">只记录、复核、展示，不参与单双 / 大小 / 双组推荐，也不落模拟注；任一赛道样本 ≥300 期且相对基线显著，才考虑并入投票。</p>
+      <div class="sh-groups" id="shGroups"></div>
+    </div>
     <div class="rhythm-history" id="rhythmHistory" hidden>
       <div class="rh-head">
         <button type="button" class="rh-back" id="rhHistoryBack">‹ 返回分析</button>
@@ -729,6 +740,18 @@
       </div>
       <div class="rh-scroll">
         <table class="rh-table" id="rhHistoryTable"></table>
+      </div>
+    </div>
+    <div class="rhythm-history" id="shadowHistory" hidden>
+      <div class="rh-head">
+        <button type="button" class="rh-back" id="shHistoryBack">‹ 返回分析</button>
+        <span class="rh-title" id="shHistoryTitle">影子明细</span>
+        <span class="rh-count" id="shHistoryCount">—</span>
+        <button type="button" class="rh-clear" id="shHistoryClear" hidden title="仅管理员：清空当前影子的历史记录">清空赛道</button>
+        <button type="button" class="rh-more" id="shHistoryMore">加载更多</button>
+      </div>
+      <div class="rh-scroll">
+        <table class="rh-table" id="shHistoryTable"></table>
       </div>
     </div>
     <div class="rhythm-votes" id="rhythmVotes" hidden></div>
@@ -813,6 +836,6 @@
 </div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=69"></script>
+<script src="assets/app.js?v=72"></script>
 </body>
 </html>
