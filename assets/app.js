@@ -33,7 +33,7 @@
     pred: { data: null, market: 'oe', loading: false },
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
-    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, shadowOpen: false, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null }, shadowHist: { open: false, track: 'sum5', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
+    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, shadowOpen: false, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null }, shadowHist: { open: false, track: 'review_oe', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
     scratch: { enabled: null, issue: '', layer: null, modalLayer: null },
     sim: {
       data: null, loading: false, timer: null,
@@ -1104,8 +1104,8 @@
     )).join('');
   }
 
-  // 杀组排除双组：0 权重参考。排除=连错优先 top2 杀格，补集=影子双组，
-  // 重融合参考方向只按排除格压制后的四格后验边缘化，绝不改写正式推荐。
+  // 杀组排除双组：0 权重参考。排除=全池连中/连错状态标定后四格后验最低的两格，
+  // 补集=影子双组，重融合参考方向由同一后验边缘化，绝不改写正式推荐。
   function renderKillEx(d, market) {
     const box = $('#fpKill');
     if (!box) return;
@@ -1128,18 +1128,25 @@
     ].filter((r) => r.v && r.v.pick);
     const btParts = [];
     if (bt) {
-      btParts.push('walk-forward ' + bt.frames + ' 帧：排除双组命中 ' + fmt(bt.excluded) +
-        '（越低越好）· 补集 ' + fmt(bt.complement) +
+      btParts.push('walk-forward ' + bt.frames + ' 帧：排除 ' + fmt(bt.excluded) +
+        ' / 补集 ' + fmt(bt.complement) +
+        (bt.base != null ? '（结构基率 ' + fmt(bt.base) + '）' : '') +
         (bt.pair != null ? ' · 正式双组 ' + bt.pair + '%' : ''));
       if (bt.oe != null || bt.bs != null) {
         btParts.push('参考方向 单双 ' + fmt(bt.oe) + ' / 大小 ' + fmt(bt.bs));
       }
     }
+    const cal = kx.cal;
+    if (cal && cal.hit && cal.hit.rate != null && cal.miss && cal.miss.rate != null) {
+      btParts.push('状态杀中率 连中 ' + cal.hit.rate + '% · 连错 ' + cal.miss.rate + '%（结构期望≈75%）');
+    }
     const shParts = [];
-    if (sh) {
-      shParts.push('影子已复核 ' + (sh.settled || 0) + ' 期 · 命中 ' + (sh.hits || 0) +
-        (sh.hitRate == null ? '' : '（' + sh.hitRate + '%）') +
-        (sh.pending ? ' · 待开奖 ' + sh.pending : ''));
+    if (sh && (sh.dg || sh.oe || sh.bs)) {
+      const cnt = (s) => s ? (s.settled || 0) + '/' + (s.total || 0) +
+        (s.hitRate == null ? '' : '（' + s.hitRate + '%）') : '—';
+      shParts.push('影子复核 双组 ' + cnt(sh.dg) + ' · 单双 ' + cnt(sh.oe) + ' · 大小 ' + cnt(sh.bs));
+      const pending = (sh.dg ? sh.dg.pending || 0 : 0) + (sh.oe ? sh.oe.pending || 0 : 0) + (sh.bs ? sh.bs.pending || 0 : 0);
+      if (pending) shParts.push('待开奖 ' + pending + ' 条');
     }
     box.hidden = false;
     box.innerHTML =
@@ -1147,18 +1154,18 @@
       '<div class="fk-lines">' +
         '<div class="fk-line"><span class="fk-k">排除</span>' +
           '<span class="fk-cells">' + kx.excluded.map((c) => chip(c, 'is-ex')).join('') + '</span>' +
-          '<span class="fk-note">' + (kx.rule === 'cold' ? '连错优先 top2' : '池不足退全池') +
-          ' · 池 ' + kx.pool + '/' + kx.total + '</span></div>' +
+          '<span class="fk-note">状态标定后验最低两格' +
+          ' · 池 ' + kx.pool + (kx.total && kx.total !== kx.pool ? '/' + kx.total : '') + '</span></div>' +
         '<div class="fk-line"><span class="fk-k">补集</span>' +
           '<span class="fk-cells">' + kx.complement.map((c) => chip(c, 'is-comp')).join('') + '</span>' +
           '<span class="fk-note">影子双组</span></div>' +
-        '<div class="fk-line fk-ref"><span class="fk-k">重融合参考</span>' +
+        '<div class="fk-line fk-ref"><span class="fk-k">杀组参考</span>' +
           '<span class="fk-cells">' + refs.map((r) => (
             '<b class="fk-dir ' + fpPickClass(r.v.pick) + (r.active ? ' is-active' : '') + '" ' +
             'title="' + escHtml(r.label + ' 参考方向') + '">' + escHtml(r.v.pick) +
             '<i>' + escHtml(pTxt(r.v)) + '</i></b>'
           )).join('') + '</span>' +
-          '<span class="fk-note">排除格 ×' + kx.damp + ' 后边缘化</span></div>' +
+          '<span class="fk-note">杀组后验边缘化</span></div>' +
       '</div>' +
       (btParts.length || shParts.length
         ? '<div class="fk-meta">' +
@@ -2483,7 +2490,8 @@
     } catch (e) {
       $('#rhythmTable').innerHTML = '<tbody><tr><td class="t-empty">加载失败：' + escHtml(e.message) + '</td></tr></tbody>';
       $('#rhythmFoot').innerHTML = '';
-      $('#rhythmNote').textContent = '算法规律加载失败，请稍后刷新。';
+      const noteEl = $('#rhythmNote');
+      if (noteEl) noteEl.textContent = '算法规律加载失败，请稍后刷新。';
     } finally {
       r.loading = false;
     }
@@ -2700,7 +2708,7 @@
     const streak = t.streak || {};
     const streakTxt = streak.dir && streak.len ? (streak.dir === 'hit' ? '连中 ' : '连错 ') + streak.len : '—';
     const recentTxt = t.recentHitRate == null ? '近 30 期 —' : '近 30 期 ' + t.recentHitRate + '%（' + t.recentHits + '/' + t.recent + '）';
-    const chips = (t.recent || []).map((rec) => {
+    const chips = (t.chips || []).map((rec) => {
       const cls = rec.settled ? (rec.hit ? 'is-hit' : 'is-miss') : 'is-pend';
       const mark = rec.settled ? (rec.hit ? '中' : '错') : '待';
       const title = rec.issue + ' · ' + rec.pick + (rec.settled && rec.actual ? ' → ' + rec.actual : '');
@@ -3013,7 +3021,8 @@
       }
     }
     $('#rhythmFoot').innerHTML = parts.map((p) => '<p>' + p + '</p>').join('');
-    $('#rhythmNote').textContent = (d.notes || []).join(' ');
+    const noteEl = $('#rhythmNote');
+    if (noteEl) noteEl.textContent = (d.notes || []).join(' ');
   }
 
   function rhythmHistKey() {
@@ -3390,7 +3399,7 @@
     if (mkt) state.rhythm.market = mkt;
     state.rhythm.shadowOpen = false;
     state.rhythm.history = { open: false, page: 0, total: 0, loading: false, rows: [], error: '' };
-    state.rhythm.shadowHist = { open: false, track: 'sum5', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null };
+    state.rhythm.shadowHist = { open: false, track: 'review_oe', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null };
     m.hidden = false;
     m.setAttribute('aria-hidden', 'false');
     document.body.classList.add('is-modal-open');

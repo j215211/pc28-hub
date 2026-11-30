@@ -793,7 +793,7 @@ async function route(req, res) {
           return sendJSON(res, 200, formulas.shadowPayload());
 
         case 'shadow/history': {
-          const tr = u.searchParams.get('track') || 'sum5';
+          const tr = u.searchParams.get('track') || 'review_oe';
           const pg = parseInt(u.searchParams.get('page') || '1', 10) || 1;
           const lim = parseInt(u.searchParams.get('limit') || '20', 10) || 20;
           return sendJSON(res, 200, formulas.shadowHistory({
