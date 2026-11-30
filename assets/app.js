@@ -2001,6 +2001,7 @@
     const bi = state.builtin.data;
     if (!bi) {
       $('#predStats').innerHTML = '';
+      renderPredRuns(null);
       $('#predListHead').innerHTML = '<span>期号</span><span>双组</span><span>大小</span><span>单双</span><span>开奖</span><span>结果</span>';
       $('#predList').innerHTML = '<div class="pred-empty">正在计算内置共识…</div>';
       if (!state.builtin.loading) loadBuiltin(true).then(() => { if (state.pred.market === 'bi') renderBuiltinModal(); });
@@ -2034,6 +2035,7 @@
     ];
     $('#predStats').innerHTML = stats.map(([k, v]) =>
       '<div class="ps"><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
+    renderPredRuns(null);
 
     const hist = bi.recent || [];
     if (!hist.length) {
@@ -2067,6 +2069,23 @@
     }).join('');
   }
 
+  /** 预测账本弹框的连长分布（复用规律分析账本的 chip 样式） */
+  function renderPredRuns(s) {
+    const box = $('#predRuns');
+    if (!box) return;
+    const runs = s && s.runs;
+    if (!runs || (!runs.hit.length && !runs.miss.length)) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML =
+      '<div class="rl-runs-head"><span>连长分布</span><i>自入账以来 · 只计 2 连及以上</i></div>' +
+      rhythmRunRow('连中', 'is-hit', runs.hit) +
+      rhythmRunRow('连错', 'is-miss', runs.miss);
+  }
+
   function renderPredictions() {
     if (state.pred.market === 'bi') { renderBuiltinModal(); return; }
     const p = state.pred;
@@ -2078,6 +2097,7 @@
       setPredCopyEnabled(false);
       $$('#predTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === p.market));
       $('#predStats').innerHTML = '';
+      renderPredRuns(null);
       $('#predListHead').innerHTML = '<span>期号</span><span>记录时间</span><span>' +
         (isDual ? '推荐双组' : '融合推荐') + '</span><span>实际</span><span>结果</span>';
       $('#predList').innerHTML = '<div class="pred-empty">正在加载' +
@@ -2111,6 +2131,7 @@
     ];
     $('#predStats').innerHTML = stats.map(([k, v]) =>
       '<div class="ps"><i>' + k + '</i><b>' + escHtml(String(v)) + '</b></div>').join('');
+    renderPredRuns(s);
 
     if (!recs.length) {
       $('#predList').innerHTML = '<div class="pred-empty">' + meta.label +

@@ -1296,6 +1296,11 @@ body.is-modal-open { overflow: hidden; }
 }
 .ps i { display: block; font-style: normal; font-size: 8.5px; color: var(--dim); letter-spacing: .08em; }
 .ps b { display: block; margin-top: 2px; font-family: var(--font-num); font-size: 15px; color: #e6f1ff; }
+.pred-runs {
+  display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; padding: 7px 10px;
+  border-radius: 9px; background: rgba(9, 20, 37, .5); border: 1px solid rgba(88, 158, 255, .12);
+}
+.pred-runs[hidden] { display: none !important; }
 .pred-list-head, .pred-row {
   display: grid; grid-template-columns: 92px 100px minmax(120px, 1.1fr) minmax(0, 1fr) 58px;
   gap: 8px; align-items: center;
