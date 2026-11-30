@@ -1064,13 +1064,24 @@
     return s === '稳' ? 'is-wen' : s === '成串' ? 'is-chuan' : 'is-qi';
   }
 
+  // 本站预测账本的口径标记：融合链路 / 双组 / 旧记录
+  const REC_MODE_TEXT = {
+    cluster: '形态簇',
+    fuse: '双轨融合',
+    top3: '前三多数',
+    wide: '宽池多数',
+    dual: '组合双组',
+    fallback: '宽池回退',
+    legacy: '旧口径',
+  };
+
   // 三轨同向/分歧：组合拆分为主，原生宽池与内置四路只作旁证（第三层，不否决）
   function renderFpTracks(mk, d, f, isSize) {
     const el = $('#fpTracks');
     if (!el) return;
     const items = [];
     if (f) {
-      items.push({ name: '组合拆分', pick: f.pick, note: f.modeText || '融合', main: true, state: f.pick ? 'ok' : 'idle' });
+      items.push({ name: '组合拆分', pick: f.pick, note: f.watch ? '观望' : (f.modeText || '融合'), main: true, state: f.pick ? 'ok' : 'idle' });
       (f.support || []).forEach((s) => {
         items.push({
           name: s.key === 'native' ? (isSize ? '原生大小' : '原生单双') : '内置四路',
@@ -1142,7 +1153,17 @@
     const c = mk.consensus || {};
     const st = mk.status || {};
     const labels = c.labels || (isSize ? ['大', '小'] : ['单', '双']);
-    const counts = c.counts || [0, 0];
+    // —— 主推荐：融合优先（组合拆分 + 形态簇 + 原生单双改判）——
+    // 原生宽池等权本地约 50%，组合拆分融合 399 帧 57.9%；融合有方向就展示融合方向，
+    // 原生宽池 / 内置四路只做同向旁证（第三层：不参与否决）。
+    const f = mk.fusion || null;
+    const fUse = f && f.pick ? f : null; // 融合尚未给出方向时退回原生宽池口径
+    const watch = !!(fUse && fUse.watch); // 大小簇票打平：只给参考方向，不当作推荐下注
+    const fv = fUse && fUse.counts ? fUse.counts : null;
+    // 票型与进度条同口径：有融合就用融合票（簇一票 / 原生前三），不再混用原生宽池票数
+    const counts = fv
+      ? [Number(fv[labels[0]]) || 0, Number(fv[labels[1]]) || 0]
+      : (c.counts || [0, 0]);
     $('#fpIssue').textContent = mk.targetIssue || d.targetIssue || '——';
     $('#fpSub').textContent = 'DABAI FORMULA RANKING · ' + (isSize ? '大小' : '单双') + '免费算法 · 逐期实测复核';
     $('#fpSub2').textContent = 'FORMULA VERIFICATION · ' + (isSize ? '大小' : '单双') + '免费算法 · 评分排序';
@@ -1155,39 +1176,43 @@
     $$('.fp-market button').forEach((b) => b.classList.toggle('active', b.dataset.market === market));
     $('#fpHero').classList.toggle('is-size', isSize);
 
-    // —— 主推荐：融合优先（组合拆分 + 形态簇 + 原生单双改判）——
-    // 原生宽池等权本地约 50%，组合拆分融合 399 帧 57.9%；融合有方向就展示融合方向，
-    // 原生宽池 / 内置四路只做同向旁证（第三层：不参与否决）。
-    const f = mk.fusion || null;
-    const fUse = f && f.pick ? f : null; // 融合尚未给出方向时退回原生宽池口径
     const noReady = !(c.ready > 0);
     const low = !noReady && (c.level === 'low' || !c.pick);
     const pick = fUse ? fUse.pick : (noReady || low ? null : c.pick);
     const heroWait = !pick;
     $('#fpHero').classList.toggle('is-wait', heroWait);
+    $('#fpHero').classList.toggle('is-watch', watch);
     const pickEl = $('#fpPick');
-    pickEl.className = 'fp-pick' + (heroWait ? ' split' : ' ' + fpPickClass(pick));
-    pickEl.textContent = heroWait ? '等待' : pick;
+    pickEl.className = 'fp-pick' + (heroWait ? ' split' : watch ? ' watch' : ' ' + fpPickClass(pick));
+    pickEl.textContent = heroWait ? '等待' : watch ? '观望' : pick;
 
     const lv = $('#fpLevel');
-    const lvKind = fUse
+    const lvKind = watch ? 'mid' : fUse
       ? (fUse.agree >= 2 ? 'high' : fUse.agree === 1 ? 'mid' : 'low')
       : (heroWait ? 'low' : (c.level || 'low'));
     lv.className = 'fp-level ' + lvKind;
-    lv.textContent = fUse
+    lv.textContent = watch ? '分歧观望' : fUse
       ? (fUse.agree >= 2 ? '三轨一致' : fUse.agree === 1 ? '两轨一致' : '单轨建议')
       : heroWait ? '待发布' : c.level === 'high' ? '高一致' : c.level === 'mid' ? '一般' : '分歧';
 
     const pool = c.pool || 0;
     const poolLabel = c.scope === 'all' ? '全部 ' + pool + ' 个算法' : 'Top ' + pool + ' 个算法';
-    if ($('#fpPoolLabel')) $('#fpPoolLabel').textContent = f ? '融合推荐 · 组合拆分' : (c.scope === 'all' ? '宽池共识' : 'TOP 10 共识');
+    if ($('#fpPoolLabel')) $('#fpPoolLabel').textContent = watch ? '组合拆分 · 参考方向' : f ? '融合推荐 · 组合拆分' : (c.scope === 'all' ? '宽池共识' : 'TOP 10 共识');
     if (!pick) {
       $('#fpPickSub').textContent = '站点尚未发布第 ' + (mk.targetIssue || d.targetIssue || '——') + ' 期预测，通常在开奖前 1–2 分钟更新';
     } else if (fUse) {
       const fc = fUse.counts || {};
-      $('#fpPickSub').textContent = '组合拆分 · ' + (fUse.modeText || '融合') +
-        ' · 池 ' + (fUse.pool || 0) + ' 个算法（' + labels[0] + ' ' + (fc[labels[0]] || 0) + ' · ' + labels[1] + ' ' + (fc[labels[1]] || 0) + '）' +
-        (fUse.agree >= 2 ? ' · 原生宽池与内置四路同向' : fUse.agree === 1 ? ' · 一路旁证同向' : ' · 旁证均不同向，仅按融合方向');
+      const cntTxt = labels[0] + ' ' + (fc[labels[0]] || 0) + ' · ' + labels[1] + ' ' + (fc[labels[1]] || 0);
+      if (watch) {
+        const wbt = fUse.backtest;
+        $('#fpPickSub').textContent = '簇票差 ' + (fUse.watch.margin == null ? '—' : fUse.watch.margin) + ' 票接近打平（' + cntTxt +
+          '）· 参考方向「' + pick + '」· 本期标记观望，不入账、不落模拟注' +
+          (wbt && wbt.watch ? '；历史同类 ' + wbt.watch + ' 帧仅 ' + (wbt.watchRate == null ? '—' : wbt.watchRate + '%') + ' 命中' : '');
+      } else {
+        $('#fpPickSub').textContent = '组合拆分 · ' + (fUse.modeText || '融合') +
+          ' · 池 ' + (fUse.pool || 0) + ' 个算法（' + cntTxt + '）' +
+          (fUse.agree >= 2 ? ' · 原生宽池与内置四路同向' : fUse.agree === 1 ? ' · 一路旁证同向' : ' · 旁证均不同向，仅按融合方向');
+      }
     } else {
       $('#fpPickSub').textContent = poolLabel + '中 ' + Math.max(counts[0] || 0, counts[1] || 0) + ' 个下期看「' + c.pick + '」';
     }
@@ -1196,17 +1221,23 @@
     $('#fpLabelB').textContent = labels[1];
     $('#fpOddN').textContent = counts[0] || 0;
     $('#fpEvenN').textContent = counts[1] || 0;
-    $('#fpPct').textContent = noReady ? '--' : (c.pct || 0) + '%';
+    const ct = (counts[0] || 0) + (counts[1] || 0);
+    const cPct = ct ? Math.round((Math.max(counts[0] || 0, counts[1] || 0) / ct) * 1000) / 10 : (c.pct || 0);
+    const pctLabel = $('#fpPctLabel');
+    if (pctLabel) pctLabel.textContent = watch ? '参考方向占比' : fUse ? '融合一致度' : '宽池一致度';
+    $('#fpPct').textContent = pick ? cPct + '%' : '--';
 
-    const w = c.weights || [0, 0];
+    // 进度条与上面票数同源：融合帧用融合票，避免和副标题的融合票型打架
+    const w = fUse ? counts : (c.weights || [0, 0]);
     const tw = (w[0] || 0) + (w[1] || 0);
-    const leftW = noReady ? 50 : tw ? (w[0] / tw) * 100 : 50;
+    const leftW = !pick ? 50 : tw ? (w[0] / tw) * 100 : 50;
     $('#fpMeterOdd').style.width = leftW + '%';
     $('#fpMeterEven').style.width = (100 - leftW) + '%';
 
     const reasons = mk.reasons || [];
     $('#fpReasons').innerHTML = reasons.map((r) => '<li>' + escHtml(r) + '</li>').join('');
     $('#fpSchemesLabel').textContent = !pick ? '综合评分最高的算法 · 下期预测待发布'
+      : watch ? '与参考方向「' + pick + '」同向的最优算法 · 含稳定性评分'
       : fUse ? '与融合推荐「' + pick + '」同向的最优算法 · 含稳定性评分'
       : low ? '综合评分最高的算法' : '与推荐同向的最优算法 · ' + c.pick;
 
@@ -2048,7 +2079,7 @@
       $$('#predTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === p.market));
       $('#predStats').innerHTML = '';
       $('#predListHead').innerHTML = '<span>期号</span><span>记录时间</span><span>' +
-        (isDual ? '推荐双组' : '共识') + '</span><span>实际</span><span>结果</span>';
+        (isDual ? '推荐双组' : '融合推荐') + '</span><span>实际</span><span>结果</span>';
       $('#predList').innerHTML = '<div class="pred-empty">正在加载' +
         (isDual ? '双组' : p.market === 'bs' ? '大小' : '单双') + '预测记录…</div>';
       return;
@@ -2056,7 +2087,7 @@
     const hasAny = ['oe', 'bs', 'dg'].some((k) => (((d.markets || {})[k] || {}).records || []).length > 0);
     setPredCopyEnabled(hasAny);
     const meta = isDual ? { label: '双组', pickHead: '推荐双组' }
-      : p.market === 'bs' ? { label: '大小', pickHead: '共识' } : { label: '单双', pickHead: '共识' };
+      : p.market === 'bs' ? { label: '大小', pickHead: '融合推荐' } : { label: '单双', pickHead: '融合推荐' };
     $$('#predTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === p.market));
     const mk = (d.markets && d.markets[p.market]) || {};
     const s = mk.summary || {};
@@ -2066,7 +2097,7 @@
       '</span><span>实际</span><span>结果</span>';
     $('#predNote').textContent = isDual
       ? '双组 = 四象中选两组，开奖落在任一组即命中；账本只记录本站赛前的最终双组推荐，不记录三方算法，也不做事后补录。'
-      : '开奖前记录本站当期预测（最后一次赛前快照），开奖后用本地数据复核；只记录本站预测，不做事后补录。';
+      : '开奖前记录本站当期融合推荐（组合拆分 + 形态簇一票制 + 原生单双平票改判，原生宽池与内置四路仅作同向旁证），即面板最终展示方向；开奖后用本地数据复核，只记录本站预测，不做事后补录。标「旧口径」的行为升级前记录的原生宽池共识。';
 
     const stats = [
       ['已记录', s.total || 0],
@@ -2088,16 +2119,19 @@
     }
 
     $('#predList').innerHTML = recs.map((r) => {
+      const modeTxt = r.mode ? (REC_MODE_TEXT[r.mode] || r.mode) : '';
+      const modeTag = modeTxt
+        ? '<i class="pr-mode is-' + escHtml(r.mode) + '">' + escHtml(modeTxt) + '</i>' : '';
       let pick;
       if (isDual && r.pick) {
         const cells = String(r.pick).split('+');
         pick = '<span class="pr-pick duo">' + cells.map((x) =>
           '<b class="' + dgBsCls(x[0]) + ' ' + dgOeCls(x[1]) + '">' + escHtml(x) + '</b>').join('<i>+</i>') + '</span>' +
-          (r.pct != null ? '<i class="pr-pct">' + r.pct + '%</i>' : '');
+          (r.pct != null ? '<i class="pr-pct">' + r.pct + '%</i>' : '') + modeTag;
       } else {
         pick = r.pick
           ? '<span class="pr-pick ' + fpPickClass(r.pick) + '">' + escHtml(r.pick) + '</span>' +
-            (r.pct != null ? '<i class="pr-pct">' + r.pct + '%</i>' : '')
+            (r.pct != null ? '<i class="pr-pct">' + r.pct + '%</i>' : '') + modeTag
           : '<span class="pr-pick">—</span>';
       }
       const actual = r.settled
@@ -2378,7 +2412,7 @@
   }
 
   function rhythmCardHtml(o) {
-    const cls = 'rhythm-card' + (o.wait ? ' is-wait' : '') + (o.pair ? ' is-pair' : '');
+    const cls = 'rhythm-card' + (o.wait ? ' is-wait' : '') + (o.watch ? ' is-watch' : '') + (o.pair ? ' is-pair' : '');
     return '<article class="' + cls + '">' +
       '<div class="rc-label">' + o.label + '</div>' +
       '<div class="rc-main"><b class="rc-pick">' + o.main + '</b>' +
@@ -2447,11 +2481,20 @@
     }
     if (bs) {
       const ready = !!bs.pred;
+      const watch = !!bs.watch;
+      const wbt = bs.backtest;
       list.push(rhythmCardHtml({
         label: '最优大小 · ' + RHYTHM_MODE[bs.mode],
-        main: ready ? escHtml(bs.pred) : '待发布',
+        main: ready ? (watch ? '观望' : escHtml(bs.pred)) : '待发布',
         wait: !ready,
-        sub: ready ? rhythmDirSub(bs, '指纹后全池') : '上游尚未发布下期预测',
+        watch,
+        sub: ready
+          ? (watch
+              ? '簇票差 ' + (bs.watch.margin == null ? '—' : bs.watch.margin) + ' 接近打平 · 参考方向「' + escHtml(bs.pred) + '」· 本期不入账、不落模拟注' +
+                (wbt && wbt.watch ? ' · 历史同类 ' + wbt.watch + ' 帧 ' + (wbt.watchRate == null ? '—' : wbt.watchRate + '%') : '') +
+                rhythmDirSub(bs, '指纹后全池')
+              : rhythmDirSub(bs, '指纹后全池'))
+          : '上游尚未发布下期预测',
         bt: rhythmBtText(bs.backtest, '单算法最佳'),
       }));
     }
@@ -2775,8 +2818,9 @@
         '% · 形态簇 ' + bt.oe.cluster + '% · 节奏前三 ' + bt.oe.top3 + '% · 全池多数 ' + bt.oe.wide +
         '% · 单算法最佳 ' + bt.oe.best + '%');
     } else if (r.market === 'bs' && bt.bs) {
-      parts.push('本地 walk-forward ' + bt.bs.frames + ' 帧：全池多数票 ' + bt.bs.wide +
-        '% · 单算法最佳 ' + bt.bs.best + '% · 前三多数 ' + bt.bs.top3 + '%');
+      parts.push('本地 walk-forward 有效下注 ' + bt.bs.frames + ' 帧：形态簇 ' + bt.bs.cluster +
+        '% · 全池多数票 ' + bt.bs.wide + '% · 单算法最佳 ' + bt.bs.best + '% · 前三多数 ' + bt.bs.top3 + '%' +
+        (bt.bs.watch ? '；另有 ' + bt.bs.watch + ' 帧簇票打平观望（' + (bt.bs.watchRate == null ? '—' : bt.bs.watchRate + '%') + '）' : ''));
     } else if (r.market === 'combo' && bt.combo) {
       parts.push('本地 walk-forward ' + bt.combo.frames + ' 帧：融合（方向格 + 杀组挑搭档）' + bt.combo.fuse +
         '% · 组合双组 ' + bt.combo.pair + '% · 恒对角 ' + bt.combo.diag + '% · 最高票单格 ' + bt.combo.cell + '%');

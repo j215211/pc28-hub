@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=48">
+<link rel="stylesheet" href="assets/app.css?v=50">
 </head>
 <body>
 
@@ -204,11 +204,11 @@
         </div>
         <div class="fp-meter-legend">
           <span><span class="fp-legend-label" id="fpLabelA">单</span> <b id="fpOddN">0</b></span>
-          <span>原生宽池一致度 <b id="fpPct">--%</b></span>
+          <span><span id="fpPctLabel">融合一致度</span> <b id="fpPct">--%</b></span>
           <span><span class="fp-legend-label" id="fpLabelB">双</span> <b id="fpEvenN">0</b></span>
         </div>
         <ul class="fp-reasons" id="fpReasons"></ul>
-        <p class="fp-disclaimer">推荐口径：组合算法四格拆分单双 / 大小 + 形态簇去重投票，原生宽池与内置四路仅作同向旁证、不否决；卡片按稳定性评分排序，不再为连中加分。算法为站点公开测试数据，历史命中不代表未来结果，仅供数据研究参考。</p>
+        <p class="fp-disclaimer">推荐口径：组合算法四格拆分单双 / 大小 + 形态簇去重投票，原生宽池与内置四路仅作同向旁证、不否决；大小簇票差 ≤1 时方向模糊，标记观望、不入账、不落模拟注；卡片按稳定性评分排序，不再为连中加分。算法为站点公开测试数据，历史命中不代表未来结果，仅供数据研究参考。</p>
       </article>
 
       <div class="fp-schemes-wrap">
@@ -631,12 +631,12 @@
     </div>
     <div class="pred-stats" id="predStats"></div>
     <div class="pred-list-head" id="predListHead" aria-hidden="true">
-      <span>期号</span><span>记录时间</span><span>共识</span><span>实际</span><span>结果</span>
+      <span>期号</span><span>记录时间</span><span>融合推荐</span><span>实际</span><span>结果</span>
     </div>
     <div class="pred-list" id="predList">
       <div class="pred-empty">加载中…</div>
     </div>
-    <p class="pred-note" id="predNote">开奖前记录当期共识（最后一次赛前快照），开奖后用本地数据复核；不做事后补录。</p>
+    <p class="pred-note" id="predNote">开奖前记录面板当期融合推荐（最后一次赛前快照），开奖后用本地数据复核；不做事后补录。</p>
   </div>
 </div>
 
@@ -734,7 +734,7 @@
       <table class="rhythm-table" id="rhythmTable"></table>
     </div>
     <div class="rhythm-foot" id="rhythmFoot"></div>
-    <p class="pred-note" id="rhythmNote">推荐自本期起写入独立账本 __rhythm，开奖后自动复核；只记录本站节奏方案，不做事后补录。</p>
+    <p class="pred-note" id="rhythmNote">推荐自本期起写入独立账本 __rhythm，开奖后自动复核；只记录本站节奏方案，不做事后补录。大小簇票打平（差 ≤1）的帧标为观望，只给参考方向，不入账、不落模拟注。</p>
   </div>
 </div>
 
@@ -811,6 +811,6 @@
 </div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=65"></script>
+<script src="assets/app.js?v=67"></script>
 </body>
 </html>
