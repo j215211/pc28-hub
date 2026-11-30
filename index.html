@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=56">
+<link rel="stylesheet" href="assets/app.css?v=58">
 </head>
 <body>
 
@@ -167,6 +167,8 @@
     </article>
   </section>
 
+  <div class="zone-label"><span>本期决策</span><i>DECISION · 推荐 / 双组 / 模拟</i></div>
+
   <!-- 最优预测方案：大白单双 / 大小算法实测排行 -->
   <section class="panel formula-panel" id="formulaPanel">
     <div class="panel-bracket"></div>
@@ -310,6 +312,58 @@
     <p class="dg-disclaimer">模拟积分仅用于策略对照，不可兑换，不涉及真实资金。每条赛道独立起赛，初始积分、下注策略、赔率、止损止盈与参与赛道均在后台「模拟投注」配置；触发止盈 / 止损 / 轮数上限后自动开启下一轮，历史会话与注单永久留档。</p>
   </section>
 
+  <!-- 市场概览：压缩指标条 -->
+  <section class="panel kpi-strip" id="kpis" aria-label="市场概览">
+    <div class="ks-lead">
+      <b>市场概览</b>
+      <i>MARKET · 近 100 期</i>
+    </div>
+    <div class="ks-items">
+      <div class="ks-item">
+        <div class="ks-label"><span>大小占比</span><span class="kpi-tag" id="kpiBigTag">—</span></div>
+        <div class="ks-main"><b id="kpiBigPct">--</b><i>%</i>
+          <span class="ks-note"><span class="c-big" id="kpiBigN">大 --</span><span class="c-small" id="kpiSmallN">小 --</span></span>
+        </div>
+        <div class="mini-split"><span class="seg seg-big" id="segBig"></span><span class="seg seg-small" id="segSmall"></span></div>
+      </div>
+      <div class="ks-item">
+        <div class="ks-label"><span>单双占比</span><span class="kpi-tag" id="kpiOddTag">—</span></div>
+        <div class="ks-main"><b id="kpiOddPct">--</b><i>%</i>
+          <span class="ks-note"><span class="c-odd" id="kpiOddN">单 --</span><span class="c-even" id="kpiEvenN">双 --</span></span>
+        </div>
+        <div class="mini-split"><span class="seg seg-odd" id="segOdd"></span><span class="seg seg-even" id="segEven"></span></div>
+      </div>
+      <div class="ks-item">
+        <div class="ks-label"><span>平均和值</span><span class="kpi-tag">理论 13.5</span></div>
+        <div class="ks-main"><b id="kpiAvgSum">--</b><i class="unit">点</i>
+          <span class="ks-note">今日 <b id="todayAvg">--</b> · 昨日 <b id="yestAvg">--</b></span>
+        </div>
+        <div class="spark ks-spark" id="avgSpark"></div>
+      </div>
+      <div class="ks-item">
+        <div class="ks-label"><span>当前连开</span><span class="kpi-tag">最长 <b id="maxStreakTxt">—</b></span></div>
+        <div class="ks-main"><b id="kpiStreak">--</b><i class="unit" id="kpiStreakUnit"></i></div>
+        <div class="ks-pills">
+          <span class="pill" id="streakBigPill">大小 —</span>
+          <span class="pill" id="streakOddPill">单双 —</span>
+        </div>
+      </div>
+      <div class="ks-item">
+        <div class="ks-label"><span>数据仓库</span><span class="kpi-tag">LOCAL</span></div>
+        <div class="ks-main"><b id="kpiTotal">--</b><i class="unit">期</i>
+          <span class="ks-note">覆盖 <b id="kpiDays">--</b> 天</span>
+        </div>
+        <div class="ks-range" id="kpiRange" title="数据覆盖区间">——</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 智能解读 -->
+  <section class="insights" id="insights" aria-live="polite"></section>
+
+  <!-- 数据工作台：共识 / 图表 / 明细 -->
+  <div class="zone-label"><span>数据工作台</span><i>RESEARCH · 共识 / 图表 / 明细</i></div>
+
   <!-- 内置共识：四路历史匹配的可解释融合 -->
   <section class="panel bi-panel" id="biPanel">
     <div class="panel-bracket"></div>
@@ -383,50 +437,6 @@
       <div class="bp-runs" id="bpRuns"></div>
     </div>
   </section>
-  <section class="kpis" id="kpis">
-    <article class="panel kpi">
-      <div class="kpi-head"><span>近 100 期 · 大小</span><span class="kpi-tag" id="kpiBigTag">—</span></div>
-      <div class="kpi-main"><b id="kpiBigPct">--</b><i>%</i></div>
-      <div class="mini-split"><span class="seg seg-big" id="segBig"></span><span class="seg seg-small" id="segSmall"></span></div>
-      <div class="kpi-sub"><span class="c-big" id="kpiBigN">大 --</span><span class="c-small" id="kpiSmallN">小 --</span></div>
-    </article>
-
-    <article class="panel kpi">
-      <div class="kpi-head"><span>近 100 期 · 单双</span><span class="kpi-tag" id="kpiOddTag">—</span></div>
-      <div class="kpi-main"><b id="kpiOddPct">--</b><i>%</i></div>
-      <div class="mini-split"><span class="seg seg-odd" id="segOdd"></span><span class="seg seg-even" id="segEven"></span></div>
-      <div class="kpi-sub"><span class="c-odd" id="kpiOddN">单 --</span><span class="c-even" id="kpiEvenN">双 --</span></div>
-    </article>
-
-    <article class="panel kpi">
-      <div class="kpi-head"><span>平均和值 · 近 100 期</span><span class="kpi-tag">理论 13.5</span></div>
-      <div class="kpi-main"><b id="kpiAvgSum">--</b><i class="unit">点</i></div>
-      <div class="spark" id="avgSpark"></div>
-      <div class="kpi-sub"><span>今日 <b id="todayAvg">--</b></span><span>昨日 <b id="yestAvg">--</b></span></div>
-    </article>
-
-    <article class="panel kpi">
-      <div class="kpi-head"><span>当前连开</span><span class="kpi-tag">STREAK</span></div>
-      <div class="kpi-main hero-streak"><b id="kpiStreak">--</b><i class="unit" id="kpiStreakUnit"></i></div>
-      <div class="streak-row">
-        <span class="pill" id="streakBigPill">大小 —</span>
-        <span class="pill" id="streakOddPill">单双 —</span>
-      </div>
-      <div class="kpi-sub"><span>最长连 <b id="maxStreakTxt">—</b></span></div>
-    </article>
-
-    <article class="panel kpi">
-      <div class="kpi-head"><span>数据仓库</span><span class="kpi-tag">LOCAL</span></div>
-      <div class="kpi-main"><b id="kpiTotal">--</b><i class="unit">期</i></div>
-      <div class="kpi-sub col"><span>覆盖 <b id="kpiDays">--</b> 天</span><span class="dim" id="kpiRange">——</span></div>
-    </article>
-  </section>
-
-  <!-- 智能解读 -->
-  <section class="insights" id="insights" aria-live="polite"></section>
-
-
-
   <!-- 图表：走势 + 结构 -->
   <section class="charts-row row-a" id="chartRowA">
     <article class="panel chart-panel wide" id="chartTrendPanel">
@@ -693,6 +703,7 @@
         <button type="button" class="pred-close" id="rhythmClose" aria-label="关闭">×</button>
       </div>
     </header>
+    <div class="rhythm-body" id="rhythmBody">
     <div class="rhythm-cards" id="rhythmCards"></div>
     <div class="pred-tabs rhythm-tabs" id="rhythmTabs" role="group" aria-label="规律分析玩法切换">
       <button type="button" data-mkt="oe" class="active">单双</button>
@@ -760,6 +771,7 @@
     </div>
     <div class="rhythm-foot" id="rhythmFoot"></div>
     <p class="pred-note" id="rhythmNote">推荐自本期起写入独立账本 __rhythm，开奖后自动复核；只记录本站节奏方案，不做事后补录。大小簇票打平（差 ≤1）的帧标为观望，只给参考方向，不入账、不落模拟注。</p>
+    </div>
   </div>
 </div>
 
@@ -836,6 +848,6 @@
 </div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=72"></script>
+<script src="assets/app.js?v=73"></script>
 </body>
 </html>

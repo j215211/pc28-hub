@@ -3092,6 +3092,7 @@
       if (sh.clearTimer) { clearTimeout(sh.clearTimer); sh.clearTimer = null; }
     }
     renderRhythm();
+    resetRhythmScroll();
     if (open) loadRhythmHistory(true);
   }
 
@@ -3237,6 +3238,7 @@
       if (rh.clearTimer) { clearTimeout(rh.clearTimer); rh.clearTimer = null; }
     }
     renderRhythm();
+    resetRhythmScroll();
     if (open) loadShadowHistory(true);
   }
 
@@ -3255,7 +3257,13 @@
       if (sh.clearTimer) { clearTimeout(sh.clearTimer); sh.clearTimer = null; }
     }
     renderRhythm();
+    resetRhythmScroll();
     if (open && !r.data) loadRhythm();
+  }
+
+  function resetRhythmScroll() {
+    const b = $('#rhythmBody');
+    if (b) b.scrollTop = 0;
   }
 
   function renderRhythm() {
@@ -3323,6 +3331,7 @@
     document.body.classList.add('is-modal-open');
     requestAnimationFrame(() => m.classList.add('show'));
     setTimeout(() => m.classList.add('show'), 40);
+    resetRhythmScroll();
     loadRhythm();
     if (state.rhythm.timer) clearInterval(state.rhythm.timer);
     state.rhythm.timer = setInterval(() => { if (!m.hidden) loadRhythm(true); }, 30000);
