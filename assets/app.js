@@ -1104,6 +1104,70 @@
     )).join('');
   }
 
+  // 杀组排除双组：0 权重参考。排除=连错优先 top2 杀格，补集=影子双组，
+  // 重融合参考方向只按排除格压制后的四格后验边缘化，绝不改写正式推荐。
+  function renderKillEx(d, market) {
+    const box = $('#fpKill');
+    if (!box) return;
+    const kx = d && d.killExclusion;
+    if (!kx || !kx.excluded || !kx.complement) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const isSize = market === 'bs';
+    const chip = (c, cls) => '<b class="fk-cell ' + cls + ' ' + fpPickClass(c) + '">' + escHtml(c) + '</b>';
+    const bt = kx.backtest || null;
+    const sh = kx.shadow || null;
+    const fmt = (v) => (v == null ? '—' : v + '%');
+    // 参考方向打平时标注「平」，避免把 50.0% 当成有方向
+    const pTxt = (r) => (r.p == null ? '—' : r.p <= 50.1 ? '50%·平' : r.p + '%');
+    const refs = [
+      { key: 'oe', label: '单双', v: kx.refOe, active: !isSize },
+      { key: 'bs', label: '大小', v: kx.refBs, active: isSize },
+    ].filter((r) => r.v && r.v.pick);
+    const btParts = [];
+    if (bt) {
+      btParts.push('walk-forward ' + bt.frames + ' 帧：排除双组命中 ' + fmt(bt.excluded) +
+        '（越低越好）· 补集 ' + fmt(bt.complement) +
+        (bt.pair != null ? ' · 正式双组 ' + bt.pair + '%' : ''));
+      if (bt.oe != null || bt.bs != null) {
+        btParts.push('参考方向 单双 ' + fmt(bt.oe) + ' / 大小 ' + fmt(bt.bs));
+      }
+    }
+    const shParts = [];
+    if (sh) {
+      shParts.push('影子已复核 ' + (sh.settled || 0) + ' 期 · 命中 ' + (sh.hits || 0) +
+        (sh.hitRate == null ? '' : '（' + sh.hitRate + '%）') +
+        (sh.pending ? ' · 待开奖 ' + sh.pending : ''));
+    }
+    box.hidden = false;
+    box.innerHTML =
+      '<div class="fk-head"><span>杀组排除双组</span><em>0 权重 · 影子复核 · 不参与正式推荐</em></div>' +
+      '<div class="fk-lines">' +
+        '<div class="fk-line"><span class="fk-k">排除</span>' +
+          '<span class="fk-cells">' + kx.excluded.map((c) => chip(c, 'is-ex')).join('') + '</span>' +
+          '<span class="fk-note">' + (kx.rule === 'cold' ? '连错优先 top2' : '池不足退全池') +
+          ' · 池 ' + kx.pool + '/' + kx.total + '</span></div>' +
+        '<div class="fk-line"><span class="fk-k">补集</span>' +
+          '<span class="fk-cells">' + kx.complement.map((c) => chip(c, 'is-comp')).join('') + '</span>' +
+          '<span class="fk-note">影子双组</span></div>' +
+        '<div class="fk-line fk-ref"><span class="fk-k">重融合参考</span>' +
+          '<span class="fk-cells">' + refs.map((r) => (
+            '<b class="fk-dir ' + fpPickClass(r.v.pick) + (r.active ? ' is-active' : '') + '" ' +
+            'title="' + escHtml(r.label + ' 参考方向') + '">' + escHtml(r.v.pick) +
+            '<i>' + escHtml(pTxt(r.v)) + '</i></b>'
+          )).join('') + '</span>' +
+          '<span class="fk-note">排除格 ×' + kx.damp + ' 后边缘化</span></div>' +
+      '</div>' +
+      (btParts.length || shParts.length
+        ? '<div class="fk-meta">' +
+          btParts.map((t) => '<span>' + escHtml(t) + '</span>').join('') +
+          shParts.map((t) => '<span>' + escHtml(t) + '</span>').join('') +
+          '</div>'
+        : '');
+  }
+
   function fpStrip(recent) {
     if (!recent || !recent.length) return '<span class="fp-strip"></span>';
     return '<span class="fp-strip">' + recent.map((r, i) => {
@@ -1217,6 +1281,7 @@
       $('#fpPickSub').textContent = poolLabel + '中 ' + Math.max(counts[0] || 0, counts[1] || 0) + ' 个下期看「' + c.pick + '」';
     }
     renderFpTracks(mk, d, fUse, isSize);
+    renderKillEx(d, market);
     $('#fpLabelA').textContent = labels[0];
     $('#fpLabelB').textContent = labels[1];
     $('#fpOddN').textContent = counts[0] || 0;
