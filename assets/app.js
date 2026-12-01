@@ -1154,8 +1154,12 @@
       '<div class="fk-lines">' +
         '<div class="fk-line"><span class="fk-k">排除</span>' +
           '<span class="fk-cells">' + kx.excluded.map((c) => chip(c, 'is-ex')).join('') + '</span>' +
-          '<span class="fk-note">状态标定后验最低两格' +
-          ' · 池 ' + kx.pool + (kx.total && kx.total !== kx.pool ? '/' + kx.total : '') + '</span></div>' +
+          '<span class="fk-note">状态标定后验最低两格 · 池 ' + kx.pool +
+          (kx.total ? '/' + kx.total : '') +
+          (kx.dropped
+            ? (kx.fallback ? ' · 连错≥4 过多，回退全池' : ' · 剔除连错≥4 的 ' + kx.dropped + ' 个')
+            : '') +
+          '</span></div>' +
         '<div class="fk-line"><span class="fk-k">补集</span>' +
           '<span class="fk-cells">' + kx.complement.map((c) => chip(c, 'is-comp')).join('') + '</span>' +
           '<span class="fk-note">影子双组</span></div>' +
@@ -1309,9 +1313,8 @@
     const reasons = mk.reasons || [];
     $('#fpReasons').innerHTML = reasons.map((r) => '<li>' + escHtml(r) + '</li>').join('');
     $('#fpSchemesLabel').textContent = !pick ? '综合评分最高的算法 · 下期预测待发布'
-      : watch ? '与参考方向「' + pick + '」同向的最优算法 · 含稳定性评分'
-      : fUse ? '与融合推荐「' + pick + '」同向的最优算法 · 含稳定性评分'
-      : low ? '综合评分最高的算法' : '与推荐同向的最优算法 · ' + c.pick;
+      : watch ? '综合评分前三 · 各自方向 · 参考「' + pick + '」'
+      : '综合评分前三 · 各自方向 · 融合「' + pick + '」';
 
     // —— Top3 方案卡 ——
     const box = $('#fpSchemes');
@@ -1328,9 +1331,11 @@
         const ci = s.ciLo != null && s.ciHi != null ? s.ciLo + '–' + s.ciHi + '%' : '—';
         const devTxt = s.dev == null ? '' : (s.dev > 0 ? '+' : '') + s.dev + 'pp';
         const devCls = s.dev > 0 ? 'up' : s.dev < 0 ? 'down' : '';
+        const opp = !!(pick && s.pred && s.pred !== pick);
         return '<article class="fp-scheme' + (i === 0 ? ' rank-1' : '') + '">' +
           '<div class="fs-head"><span class="fs-rank">0' + (i + 1) + '</span>' +
           '<span class="fs-name" title="' + escHtml(s.name) + '">' + escHtml(s.name) + '</span>' +
+          (opp ? '<span class="fs-opp" title="该算法下期看「' + escHtml(s.pred) + '」，与' + (watch ? '参考方向' : '融合推荐') + '「' + escHtml(pick) + '」相反">反向</span>' : '') +
           (s.stab ? '<span class="fs-stab ' + fpStabCls(s.stab) + '" title="按近 30 节点 5 期块错数离散度与连错≥3 成串率划分">' + escHtml(s.stab) + '</span>' : '') +
           '<span class="fs-score">' + s.score.toFixed(1) + '</span></div>' +
           '<div class="fs-pick-row"><span class="fs-pick ' + fpPickClass(s.pred) + '">' + escHtml(s.pred || '—') + '</span>' +
