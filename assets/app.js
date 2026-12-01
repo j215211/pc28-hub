@@ -33,7 +33,7 @@
     pred: { data: null, market: 'oe', loading: false },
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
-    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, shadowOpen: false, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null }, shadowHist: { open: false, track: 'review_oe', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
+    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, shadowOpen: false, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null }, schemeHist: { open: false, name: '', page: 0, total: 0, loading: false, rows: [], summary: null, error: '', clearing: false, armed: false, clearTimer: null }, shadowHist: { open: false, track: 'review_oe', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
     scratch: { enabled: null, issue: '', layer: null, modalLayer: null },
     sim: {
       data: null, loading: false, timer: null,
@@ -248,7 +248,6 @@
     applyPanels(d.meta.settings);
     renderLatest(d.latest, d);
     renderCountdownMeta(d.meta);
-    renderKpis(d.stats, d.meta);
     renderInsights(d);
     renderCharts(d.charts, d.stats);
     $('#coverageChip').innerHTML = '<i class="dot dot-blue"></i>历史覆盖 ' +
@@ -606,51 +605,6 @@
         pollLive();
       }
     }
-  }
-
-  /* ---------------- 渲染：KPI ---------------- */
-  function renderKpis(stats, meta) {
-    const w = stats.w100, today = stats.today, all = stats.all;
-
-    $('#kpiBigPct').textContent = w.bigPct;
-    $('#kpiBigN').textContent = '大 ' + w.big;
-    $('#kpiSmallN').textContent = '小 ' + w.small;
-    $('#segBig').style.width = w.bigPct + '%';
-    $('#segSmall').style.width = (100 - w.bigPct) + '%';
-    const bigDiff = Math.abs(w.bigPct - 50).toFixed(1) + '%';
-    $('#kpiBigTag').textContent = (w.big >= w.small ? '大占优 +' : '小占优 +') + bigDiff;
-
-    $('#kpiOddPct').textContent = w.oddPct;
-    $('#kpiOddN').textContent = '单 ' + w.odd;
-    $('#kpiEvenN').textContent = '双 ' + w.even;
-    $('#segOdd').style.width = w.oddPct + '%';
-    $('#segEven').style.width = (100 - w.oddPct) + '%';
-    $('#kpiOddTag').textContent = w.odd >= w.even ? '单占优' : '双占优';
-
-    $('#kpiAvgSum').textContent = w.avgSum;
-    $('#todayAvg').textContent = today.avgSum;
-    $('#yestAvg').textContent = (state.overview && state.overview.compare.yesterday.avgSum) || '--';
-
-    const sb = w.streakBig, so = w.streakOdd;
-    $('#kpiStreak').textContent = Math.abs(sb) >= Math.abs(so) ? Math.abs(sb) : Math.abs(so);
-    $('#kpiStreakUnit').textContent = '期连' + (Math.abs(sb) >= Math.abs(so) ? (sb > 0 ? '大' : '小') : (so > 0 ? '单' : '双'));
-    const pb = $('#streakBigPill'), po = $('#streakOddPill');
-    pb.textContent = '大小 ' + (sb > 0 ? '大 ×' + sb : '小 ×' + Math.abs(sb));
-    pb.className = 'pill ' + (sb > 0 ? 'on-big' : 'on-small');
-    po.textContent = '单双 ' + (so > 0 ? '单 ×' + so : '双 ×' + Math.abs(so));
-    po.className = 'pill ' + (so > 0 ? 'on-odd' : 'on-even');
-    $('#maxStreakTxt').textContent = w.maxStreakBig.dir + '×' + w.maxStreakBig.len;
-
-    $('#kpiTotal').textContent = fmtInt(meta.coverage.total);
-    $('#kpiDays').textContent = meta.coverage.days;
-    $('#kpiRange').textContent = clipTime(meta.coverage.from, true) + ' ~ ' + clipTime(meta.coverage.to, true);
-
-    // 迷你柱状（近 12 期和值）
-    const spark = $('#avgSpark');
-    const sums = (state.overview && state.overview.charts.trend.sums || []).slice(-14);
-    spark.innerHTML = sums.map(v =>
-      '<i style="height:' + Math.max(8, Math.round(v / 27 * 100)) + '%"></i>'
-    ).join('');
   }
 
   /* ---------------- 渲染：洞察 ---------------- */
@@ -1187,6 +1141,25 @@
     }).join('') + '</span>';
   }
 
+  // 三张方案卡共享的「近期节点」对照矩阵：以第一张卡的期号为时间轴，逐列对照各算法预测与对错
+  function schemeMatrixHtml(schemes) {
+    const list = (schemes || []).filter((s) => s && (s.recent || []).length);
+    if (!list.length) return '';
+    const rows = (list[0].recent || []).slice(-5).reverse();
+    const head = list.map((s, i) => '<span class="fsm-algo" title="' + escHtml(s.name) + '"><i>0' + (i + 1) + '</i><span class="fsm-name">' + escHtml(s.name) + '</span></span>').join('');
+    const body = rows.map((n) => {
+      const cells = list.map((s) => {
+        const m = (s.recent || []).find((r) => String(r.issue) === String(n.issue));
+        if (!m) return '<span class="fsm-cell is-empty">—</span>';
+        return '<span class="fsm-cell" title="' + escHtml('第 ' + m.issue + ' 期 · 看' + m.pred + (m.sum == null ? '' : ' · 和值 ' + m.sum)) + '">' +
+          '<b class="' + fpPickClass(m.pred) + '">' + escHtml(m.pred) + '</b>' +
+          '<em class="' + (m.hit ? 'hit' : 'miss') + '">' + (m.hit ? '中' : '错') + '</em></span>';
+      }).join('');
+      return '<div class="fsm-row"><span class="fsm-issue"><b>' + escHtml(String(n.issue).slice(-4)) + '</b><i>和 ' + (n.sum == null ? '—' : n.sum) + '</i></span>' + cells + '</div>';
+    }).join('');
+    return '<div class="fsm"><div class="fsm-head"><span class="fsm-corner">近期节点 · 逐期对照</span>' + head + '</div>' + body + '</div>';
+  }
+
   function fpSetStatus(kind, text) {
     const el = $('#fpStatus');
     if (!el) return;
@@ -1312,9 +1285,9 @@
 
     const reasons = mk.reasons || [];
     $('#fpReasons').innerHTML = reasons.map((r) => '<li>' + escHtml(r) + '</li>').join('');
-    $('#fpSchemesLabel').textContent = !pick ? '综合评分最高的算法 · 下期预测待发布'
-      : watch ? '综合评分前三 · 各自方向 · 参考「' + pick + '」'
-      : '综合评分前三 · 各自方向 · 融合「' + pick + '」';
+    $('#fpSchemesLabel').textContent = !pick ? '全池算法 · 下期预测待发布'
+      : watch ? '池内同向优先 · 反向对照 · 参考「' + pick + '」'
+      : '池内同向优先 · 反向对照 · 推荐「' + pick + '」';
 
     // —— Top3 方案卡 ——
     const box = $('#fpSchemes');
@@ -1337,11 +1310,13 @@
           '<span class="fs-name" title="' + escHtml(s.name) + '">' + escHtml(s.name) + '</span>' +
           (opp ? '<span class="fs-opp" title="该算法下期看「' + escHtml(s.pred) + '」，与' + (watch ? '参考方向' : '融合推荐') + '「' + escHtml(pick) + '」相反">反向</span>' : '') +
           (s.stab ? '<span class="fs-stab ' + fpStabCls(s.stab) + '" title="按近 30 节点 5 期块错数离散度与连错≥3 成串率划分">' + escHtml(s.stab) + '</span>' : '') +
-          '<span class="fs-score">' + s.score.toFixed(1) + '</span></div>' +
+          '<span class="fs-score">' + s.score.toFixed(1) + '</span>' +
+          (s.support != null ? '<span class="fs-sup" title="全池算法中投该方向的占比（不按个体命中率筛选）">池内 ' + s.support + '%</span>' : '') +
+          (s.activity && s.activity.of ? '<span class="fs-sup is-act" title="最近 ' + s.activity.of + ' 期里该算法被选进方案卡 ' + s.activity.n + ' 次（数据来自卡片账本，可逐期核对）">入卡 ' + s.activity.n + '/' + s.activity.of + '</span>' : '') + '</div>' +
           '<div class="fs-pick-row"><span class="fs-pick ' + fpPickClass(s.pred) + '">' + escHtml(s.pred || '—') + '</span>' +
-          '<span class="fs-pick-label">下期预测<b>' + (s.pred ? '第 ' + escHtml(mk.targetIssue || d.targetIssue || '—') + ' 期' : '待站点发布') + '</b></span></div>' +
+          '<div class="fs-pick-side"><span class="fs-pick-label">下期预测<b>' + (s.pred ? '第 ' + escHtml(mk.targetIssue || d.targetIssue || '—') + ' 期' : '待站点发布') + '</b></span>' +
           '<div class="fs-strip-row"><span>近 10 期</span>' + fpStrip((s.recent || []).slice(-10)) +
-          '<b>' + s.hit10 + '/' + n10 + '</b></div>' +
+          '<b>' + s.hit10 + '/' + n10 + '</b></div></div></div>' +
           '<div class="fs-metrics">' +
           '<div><i>近 20' + (devTxt ? ' <em class="fs-dev ' + devCls + '" title="近 20 命中率相对长期（最多 400 节点）命中率的偏差">' + devTxt + '</em>' : '') + '</i><b>' + (s.rate20 || 0) + '%</b></div>' +
           '<div><i>当前连续</i><b class="' + streakCls + '">' + streakTxt + '</b></div>' +
@@ -1351,22 +1326,17 @@
           '<span class="fs-risk-v">离散 ' + (s.disp == null ? '—' : s.disp) + '</span>' +
           '<span class="fs-risk-v">连错≥3 占 ' + (s.burst == null ? '—' : Math.round(s.burst * 100) + '%') + '</span>' +
           '<span class="fs-risk-v">站内 ' + (s.acc || 0) + '%</span></div>' +
-          '<div class="fs-nodes"><span class="fs-nodes-head">近期节点 · 预测 / 和值</span>' +
-          (s.recent || []).slice(-4).reverse().map((n) => (
-            '<div class="fs-node"><span class="fs-node-issue">' + escHtml(String(n.issue).slice(-4)) + '</span>' +
-            '<b class="' + fpPickClass(n.pred) + '">' + escHtml(n.pred) + '</b>' +
-            '<span class="fs-node-sum">和 ' + (n.sum == null ? '—' : n.sum) + '</span>' +
-            '<em class="' + (n.hit ? 'hit' : 'miss') + '">' + (n.hit ? '中' : '错') + '</em></div>'
-          )).join('') + '</div>' +
           '<div class="fs-foot"><span>最高连中 <b>' + (s.bestHit || 0) + '</b> · 连错 <b>' + (s.bestMiss || 0) + '</b></span>' +
           '<a class="fp-link" href="http://www.dabaisf.com:666/index.php?s=yuce&id=' + encodeURIComponent(s.id) + '" target="_blank" rel="noopener nofollow">明细</a></div>' +
           '</article>';
       }).join('');
     }
+    const matrix = $('#fpSchemeMatrix');
+    if (matrix) matrix.innerHTML = schemes.length ? schemeMatrixHtml(schemes) : '';
 
     $('#fpAllN').textContent = (mk.formulas || []).length;
     renderFormulaTable(mk, d);
-    renderDual(d.dual);
+    renderDualCombos(d.dual);
     if (d.builtin) renderBuiltin(d.builtin);
     else if (!state.builtin.data) loadBuiltin(true);
   }
@@ -1428,15 +1398,7 @@
     $$('#fpTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.formula.tab));
   }
 
-  /* ---------------- 双组推荐 ---------------- */
-  function dgSetStatus(kind, text) {
-    const el = $('#dgStatus');
-    if (!el) return;
-    el.className = 'fp-status is-' + kind;
-    el.innerHTML = '<i class="dot"></i><span></span>';
-    el.lastElementChild.textContent = text;
-  }
-
+  /* ---------------- 双组：已发布组合统计 ---------------- */
   function dgBsCls(bs) { return bs === '大' ? 'dg-bs-big' : 'dg-bs-small'; }
   function dgOeCls(oe) { return oe === '单' ? 'dg-oe-odd' : 'dg-oe-even'; }
 
@@ -1445,87 +1407,22 @@
       '<b>' + escHtml(key[0]) + '</b><b>' + escHtml(key[1]) + '</b></span>';
   }
 
-  function renderDual(du) {
-    if (!du) return;
-    const st = du.status || {};
-    const c = du.consensus || {};
-    // 结构底始终可算：上游未发布时也给出高覆盖对角，上游发布后仅做轻微倾斜
-    const ready = !!c.pick;
-    const hasUp = (c.ready || 0) > 0;
-    const kind = st.code === 'aligned' ? 'ok' : st.code === 'lag' ? 'lag' : st.code === 'ahead' ? 'err' : 'loading';
-    dgSetStatus(kind, st.text || '等待组合算法');
-
-    $('#dgIssue').textContent = du.targetIssue || '——';
-    const lv = $('#dgLevel');
-    lv.className = 'fp-level ' + (ready ? (c.level || 'low') : 'low');
-    lv.textContent = ready ? (c.level === 'high' ? '高覆盖' : c.level === 'mid' ? '常规' : '分歧') : '待发布';
-
-    if (ready) {
-      const cells = String(c.pick).split('+');
-      $('#dgPair').innerHTML = dgCell(cells[0], 'is-pick') + '<span class="dg-plus">+</span>' + dgCell(cells[1], 'is-pick');
-    } else {
-      $('#dgPair').innerHTML = '<span class="dg-cell is-wait">—</span><span class="dg-plus">+</span>' +
-        '<span class="dg-cell is-wait">—</span>';
+  function renderDualCombos(du) {
+    const box = $('#fpCombos');
+    if (!box) return;
+    const combos = (du && du.combos) || [];
+    const counts = {};
+    combos.forEach((c) => { counts[c.key] = c.count || 0; });
+    const total = (du && du.coverage && du.coverage.ready) ||
+      combos.reduce((s, c) => s + (c.count || 0), 0);
+    if (!total) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
     }
-    const bestPair = (du.pairs || []).find((p) => p.selected);
-    const modeTxt = !hasUp ? '，上游未发布'
-      : c.model === 'oe' ? ' + 单双方向边'
-        : c.model === 'bs' ? ' + 大小回摆'
-          : '，维持结构对角';
-    const selTxt = c.edge && c.edge.select
-      ? ' · 上游近 ' + c.edge.select.win + ' 期选前 ' + c.edge.select.frac + '%'
-      : '';
-    const killTxt = c.kill && c.kill.applied ? ' · 杀组避开「' + c.kill.cell + '」' : '';
-    $('#dgPairSub').textContent = ready
-      ? '两组覆盖 ' + (bestPair ? bestPair.cover : '') + ' · 预估覆盖 ' + c.pct + '%（结构底 ' + (c.structural || '—') + '%' +
-        modeTxt + '）' + selTxt + killTxt + ' · 下期第 ' + (du.targetIssue || '—') + ' 期'
-      : '站点尚未发布第 ' + (du.targetIssue || '—') + ' 期组合预测，通常在开奖前 1–2 分钟更新';
-
-    const bsV = (du.votes && du.votes.bs) || { keys: ['大', '小'], pct: [50, 50] };
-    const oeV = (du.votes && du.votes.oe) || { keys: ['单', '双'], pct: [50, 50] };
-    $('#dgBsTxt').textContent = bsV.keys[0] + ' ' + bsV.pct[0] + '% · ' + bsV.keys[1] + ' ' + bsV.pct[1] + '%';
-    $('#dgOeTxt').textContent = oeV.keys[0] + ' ' + oeV.pct[0] + '% · ' + oeV.keys[1] + ' ' + oeV.pct[1] + '%';
-    $('#dgBsA').style.width = bsV.pct[0] + '%';
-    $('#dgBsB').style.width = bsV.pct[1] + '%';
-    $('#dgOeA').style.width = oeV.pct[0] + '%';
-    $('#dgOeB').style.width = oeV.pct[1] + '%';
-
-    $('#dgReasons').innerHTML = (du.reasons || []).map((r) => '<li>' + escHtml(r) + '</li>').join('');
-
-    $('#dgQuad').innerHTML = (du.combos || []).map((x) => (
-      '<div class="dg-qcell ' + dgBsCls(x.bs) + ' ' + dgOeCls(x.oe) + (x.selected && ready ? ' is-sel' : '') + '">' +
-      '<span class="dg-qkey">' + escHtml(x.key) + '</span>' +
-      '<b class="dg-qpct">' + (x.pct != null ? x.pct + '%' : '—') + '</b>' +
-      '<i class="dg-qn">' + (hasUp ? (x.count || 0) + ' 个算法' : '结构底') + '</i>' +
-      '</div>'
-    )).join('');
-
-    $('#dgPairs').innerHTML = (du.pairs || []).map((p, i) => (
-      '<div class="dg-pairrow' + (p.selected && ready ? ' is-sel' : '') + '">' +
-      '<span class="dg-pr-rank">' + (i + 1) + '</span>' +
-      '<span class="dg-pr-cells">' +
-      '<b class="' + dgBsCls(p.cells[0][0]) + ' ' + dgOeCls(p.cells[0][1]) + '">' + p.cells[0] + '</b>' +
-      '<b class="' + dgBsCls(p.cells[1][0]) + ' ' + dgOeCls(p.cells[1][1]) + '">' + p.cells[1] + '</b></span>' +
-      '<span class="dg-pr-cover">' + p.cover + '</span>' +
-      '<span class="dg-pr-bar"><i style="width:' + (ready ? Math.max(4, Math.min(100, p.pct)) : 50) + '%"></i></span>' +
-      '<b class="dg-pr-pct">' + (ready ? p.pct + '%' : '—') + '</b>' +
-      '</div>'
-    )).join('');
-
-    const hist = du.history || [];
-    const ds = du.summary || {};
-    $('#dgHistNote').textContent = '按任一组命中判定' +
-      (hist.length ? ' · 共 ' + hist.length + ' 条' : '') +
-      (ds.bestHit || ds.bestMiss ? ' · 最高连中 ' + (ds.bestHit || 0) + ' / 连错 ' + (ds.bestMiss || 0) : '');
-    $('#dgHistory').innerHTML = hist.length ? hist.map((h) => {
-      const tail = String(h.issue).slice(-3);
-      const cls = h.settled ? (h.hit ? 'hit' : 'miss') : 'wait';
-      const mark = h.settled ? (h.hit ? '✓' : '✗') : '待';
-      const title = h.issue + ' 期 · ' + h.pick +
-        (h.settled ? ' · 开奖 ' + (h.actual || '') + '（和 ' + h.sum + '）' : ' · 待开奖');
-      return '<span class="dg-hist-chip ' + cls + '" title="' + escHtml(title) + '">' +
-        '<i>' + tail + '</i><b>' + escHtml(h.pick || '—') + '</b><em>' + mark + '</em></span>';
-    }).join('') : '<span class="dg-hist-empty">首期记录将在站点发布后生成</span>';
+    box.hidden = false;
+    box.innerHTML = '<span>全部 ' + total + ' 个已发布组合：</span><i>' +
+      ['大单', '大双', '小单', '小双'].map((k) => k + ' ' + (counts[k] || 0)).join(' · ') + '</i>';
   }
 
   /* ---------------- 内置共识 ---------------- */
@@ -2194,7 +2091,7 @@
       '</span><span>实际</span><span>结果</span>';
     $('#predNote').textContent = isDual
       ? '双组 = 四象中选两组，开奖落在任一组即命中；账本只记录本站赛前的最终双组推荐，不记录三方算法，也不做事后补录。'
-      : '开奖前记录本站当期融合推荐（组合拆分 + 形态簇一票制 + 原生单双平票改判，原生宽池与内置四路仅作同向旁证），即面板最终展示方向；开奖后用本地数据复核，只记录本站预测，不做事后补录。标「旧口径」的行为升级前记录的原生宽池共识。';
+      : '开奖前记录本站当期推荐（组合拆分 + 全池形态簇一票制，不按个体命中率或连错剔除；单双簇票打平时由原生单双全池多数改判。原生宽池与内置四路仅作同向旁证），即面板最终展示方向；开奖后用本地数据复核，只记录本站预测，不做事后补录。标「旧口径」的行为升级前记录的原生宽池共识。';
 
     const stats = [
       ['已记录', s.total || 0],
@@ -2521,14 +2418,6 @@
       '</article>';
   }
 
-  function rhythmGateText(g) {
-    if (!g) return '';
-    if (g.fallback) return ' · 指纹过滤后池子不足，已回退全量';
-    return g.excluded
-      ? ' · 指纹剔除 ' + g.excluded + ' 个连错算法'
-      : ' · 指纹无剔除';
-  }
-
   /** 方向卡片副标题：簇投票时给出簇数/最大簇/纠正结果，否则给出原多数票口径 */
   function rhythmDirSub(x, poolLabel) {
     const cnt = x.counts || {};
@@ -2536,15 +2425,15 @@
     let sub;
     if (x.cluster) {
       const c = x.cluster;
-      sub = '指纹后 ' + x.pool + ' 个算法 · 形态簇 ' + c.n + ' 个（合并 ' + c.merged + ' 个同型算法）· 簇票 ' + cntTxt +
+      sub = '全池 ' + x.pool + ' 个算法 · 形态簇 ' + c.n + ' 个（合并 ' + c.merged + ' 个同型算法）· 簇票 ' + cntTxt +
         (c.changed ? ' · 已纠正多数票 ' + escHtml(c.base) + '→' + escHtml(x.pred) : ' · 与多数票一致');
     } else {
       sub = poolLabel + ' ' + x.pool + ' 个算法：' + cntTxt;
     }
-    return sub + rhythmGateText(x.gate);
+    return sub;
   }
 
-  /** 单双融合副句：原生单双前三多数票、是否触发改判 */
+  /** 单双融合副句：原生单双全池多数票、是否触发改判 */
   function rhythmFuseText(x) {
     const f = x && x.fuse;
     if (!f) return '';
@@ -2558,7 +2447,7 @@
     } else {
       state = f.margin == null ? '无簇票，未触发' : '簇票差 ' + f.margin + ' 票，未触发';
     }
-    return ' · 原生单双前三 ' + (f.pick ? escHtml(f.pick) : '待发布') +
+    return ' · 原生单双全池 ' + (f.pick ? escHtml(f.pick) : '待发布') +
       (cntTxt ? '（' + cntTxt + '）' : '') + ' · ' + state;
   }
 
@@ -2574,7 +2463,7 @@
         label: '最优单双 · ' + RHYTHM_MODE[oe.mode],
         main: ready ? escHtml(oe.pred) : '待发布',
         wait: !ready,
-        sub: ready ? rhythmDirSub(oe, '节奏前三') + rhythmFuseText(oe) : '上游尚未发布下期预测',
+        sub: ready ? rhythmDirSub(oe, '全池') + rhythmFuseText(oe) : '上游尚未发布下期预测',
         bt: rhythmBtText(oe.backtest, '全池'),
       }));
     }
@@ -2591,8 +2480,8 @@
           ? (watch
               ? '簇票差 ' + (bs.watch.margin == null ? '—' : bs.watch.margin) + ' 接近打平 · 参考方向「' + escHtml(bs.pred) + '」· 本期不入账、不落模拟注' +
                 (wbt && wbt.watch ? ' · 历史同类 ' + wbt.watch + ' 帧 ' + (wbt.watchRate == null ? '—' : wbt.watchRate + '%') : '') +
-                rhythmDirSub(bs, '指纹后全池')
-              : rhythmDirSub(bs, '指纹后全池'))
+                rhythmDirSub(bs, '全池')
+              : rhythmDirSub(bs, '全池'))
           : '上游尚未发布下期预测',
         bt: rhythmBtText(bs.backtest, '单算法最佳'),
       }));
@@ -2673,6 +2562,8 @@
     }
     const s = led.summary;
     box.hidden = false;
+    const cardsBtn = $('#rlCardsBtn');
+    if (cardsBtn) cardsBtn.hidden = key === 'dg';
     $('#rlDim').textContent = s.name || '';
     $('#rlRate').textContent = s.hitRate == null ? '—' : s.hitRate + '%';
     $('#rlSub').textContent = s.settled
@@ -3164,15 +3055,221 @@
     const h = state.rhythm.history;
     if (h.open === open) return;
     h.open = open;
-    if (open && state.rhythm.shadowHist.open) {
+    if (open) {
       const sh = state.rhythm.shadowHist;
       sh.open = false;
       sh.armed = false;
       if (sh.clearTimer) { clearTimeout(sh.clearTimer); sh.clearTimer = null; }
+      const sc = state.rhythm.schemeHist;
+      sc.open = false;
+      sc.armed = false;
+      if (sc.clearTimer) { clearTimeout(sc.clearTimer); sc.clearTimer = null; }
     }
     renderRhythm();
     resetRhythmScroll();
     if (open) loadRhythmHistory(true);
+  }
+
+  /* ---------------- 方案卡记录（每期三卡的算法名 / 方向 / 复核） ---------------- */
+  function schemeHistKey() {
+    return state.rhythm.market === 'bs' ? 'bs' : 'oe';
+  }
+
+  function schemeCardChip(c) {
+    const res = c.settled
+      ? (c.hit ? '<u class="sc-hit">中</u>' : '<u class="sc-miss">错</u>')
+      : '<u class="sc-pend">待</u>';
+    const st = c.streak && c.streak.dir && c.streak.len > 0
+      ? '<s class="sc-stk ' + (c.streak.dir === 'hit' ? 'is-hit' : 'is-miss') + '">' +
+        (c.streak.dir === 'hit' ? '连中' : '连错') + c.streak.len + '</s>'
+      : '';
+    const act = c.activity && c.activity.of
+      ? '<s class="sc-act" title="最近 ' + c.activity.of + ' 期里该算法被选进方案卡 ' +
+        c.activity.n + ' 次（数据来自本账本，可逐期核对）">入卡' + c.activity.n + '/' + c.activity.of + '</s>'
+      : '';
+    const streakTxt = c.streak && c.streak.dir && c.streak.len
+      ? ' · 预测时' + (c.streak.dir === 'hit' ? '连中 ' : '连错 ') + c.streak.len + ' 期'
+      : '';
+    const actTxt = c.activity && c.activity.of
+      ? ' · 近 ' + c.activity.of + ' 期入卡 ' + c.activity.n + ' 次' : '';
+    const title = '第 ' + c.rank + ' 张 · ' + (c.name || '—') + ' 看 ' + c.pred + streakTxt + actTxt +
+      (c.support == null ? '' : ' · 池内 ' + c.support + '%') +
+      (c.agree === false ? ' · 与融合方向相反' : '') +
+      (c.link ? ' · 点击查看算法详情' : '');
+    const inner = '<i>' + c.rank + '</i><b>' + escHtml(c.name || '—') + '</b>' +
+      '<em class="' + fpPickClass(c.pred) + '">' + escHtml(c.pred) + '</em>' + st + act + res;
+    const cls = 'sc-card' + (c.agree === false ? ' is-opp' : '');
+    return c.link
+      ? '<a class="' + cls + '" href="' + escHtml(c.link) + '" target="_blank" rel="noopener" title="' + escHtml(title) + '">' + inner + '</a>'
+      : '<span class="' + cls + '" title="' + escHtml(title) + '">' + inner + '</span>';
+  }
+
+  function renderSchemeHistory() {
+    const h = state.rhythm.schemeHist;
+    const table = $('#scHistoryTable');
+    if (!table) return;
+    $('#scHistoryTitle').textContent = '卡片记录 · ' + (h.name || RHYTHM_NAME[state.rhythm.market] || '');
+    const sm = h.summary;
+    const stat = sm && sm.settled
+      ? ' · 卡片命中 ' + (sm.hitRate == null ? '—' : sm.hitRate + '%') + '（' + sm.hits + '/' + sm.settled + '）'
+      : '';
+    $('#scHistoryCount').textContent = h.error
+      ? '加载失败'
+      : (h.total ? '已加载 ' + h.rows.length + ' / ' + h.total + ' 期' + stat : '暂无记录');
+    const st = $('#scStats');
+    if (st) {
+      if (sm && sm.settled) {
+        st.hidden = false;
+        const rk = (sm.ranks || []).map((r) => '<span class="sc-stat"><i>第' + r.rank + '张</i><b>' +
+          (r.rate == null ? '—' : r.rate + '%') + '</b><em>' + r.hits + '/' + r.n + '</em></span>').join('');
+        const ag = '<span class="sc-stat is-agree"><i>同向</i><b>' +
+          (sm.agree && sm.agree.rate != null ? sm.agree.rate + '%' : '—') + '</b><em>' +
+          (sm.agree ? sm.agree.hits + '/' + sm.agree.n : '0/0') + '</em></span>' +
+          '<span class="sc-stat is-dissent"><i>反向</i><b>' +
+          (sm.dissent && sm.dissent.rate != null ? sm.dissent.rate + '%' : '—') + '</b><em>' +
+          (sm.dissent ? sm.dissent.hits + '/' + sm.dissent.n : '0/0') + '</em></span>';
+        st.innerHTML = rk + ag;
+      } else {
+        st.hidden = true;
+        st.innerHTML = '';
+      }
+    }
+    const head = '<thead><tr>' +
+      '<th class="rh-c-issue">期号</th><th>三张卡（算法 · 方向 · 结果）</th>' +
+      '<th>融合方向</th><th class="rh-sum">和值</th><th>命中</th></tr></thead>';
+    let body;
+    if (h.loading && !h.rows.length) {
+      body = '<tbody><tr><td colspan="5" class="t-empty">正在读取卡片记录…</td></tr></tbody>';
+    } else if (h.error) {
+      body = '<tbody><tr><td colspan="5" class="t-empty">加载失败：' + escHtml(h.error) + '</td></tr></tbody>';
+    } else if (!h.rows.length) {
+      body = '<tbody><tr><td colspan="5" class="t-empty">暂无卡片记录，面板展示三卡后自动入账</td></tr></tbody>';
+    } else {
+      body = '<tbody>' + h.rows.map((rec) => {
+        const cards = (rec.cards || []).map(schemeCardChip).join('');
+        const fusion = rec.fusionPick
+          ? '<span class="rh-pick">' + escHtml(rec.fusionPick) + '</span>'
+          : '<span class="rt-wait">—</span>';
+        const nums = Array.isArray(rec.nums) && rec.nums.length ? ' <i>(' + rec.nums.join(' ') + ')</i>' : '';
+        const sumTxt = rec.settled
+          ? (rec.sum == null ? '—' : rec.sum) + (rec.actual ? ' · ' + escHtml(rec.actual) : '') + nums
+          : '<span class="rt-wait">待开奖</span>';
+        let res;
+        if (!rec.settled) res = '<span class="rh-res is-pend">待复核</span>';
+        else res = '<span class="rh-res ' + (rec.hits ? 'is-hit' : 'is-miss') + '">' + rec.hits + ' / ' + rec.cards.length + '</span>';
+        return '<tr>' +
+          '<td class="rh-c-issue"><span class="rh-issue">' + escHtml(rec.issue) + '</span></td>' +
+          '<td><div class="sc-cards">' + (cards || '<span class="rt-wait">—</span>') + '</div></td>' +
+          '<td>' + fusion + '</td>' +
+          '<td class="rh-sum">' + sumTxt + '</td>' +
+          '<td>' + res + '</td>' +
+          '</tr>';
+      }).join('') + '</tbody>';
+    }
+    table.innerHTML = head + body;
+    const more = $('#scHistoryMore');
+    const done = h.rows.length >= h.total;
+    more.disabled = h.loading || done;
+    more.textContent = done ? '已全部加载' : (h.loading ? '加载中…' : '加载更多');
+    const clearBtn = $('#scHistoryClear');
+    if (clearBtn) {
+      clearBtn.hidden = !(state.user && state.user.role === 'admin');
+      clearBtn.disabled = h.loading || h.clearing || !h.total;
+      clearBtn.classList.toggle('is-armed', !!h.armed);
+      clearBtn.textContent = h.clearing ? '清空中…' : (h.armed ? '再点确认' : '清空卡片');
+    }
+  }
+
+  async function loadSchemeHistory(reset) {
+    const h = state.rhythm.schemeHist;
+    if (h.loading) return;
+    if (reset) {
+      h.page = 0;
+      h.total = 0;
+      h.rows = [];
+      h.summary = null;
+    }
+    h.error = '';
+    h.loading = true;
+    renderSchemeHistory();
+    try {
+      const d = await api({ action: 'scheme/history', market: schemeHistKey(), page: h.page + 1, limit: 15 });
+      h.page = d.page || (h.page + 1);
+      h.total = d.total || 0;
+      h.name = d.name || h.name;
+      h.summary = d.summary || h.summary;
+      h.rows = reset ? (d.rows || []) : h.rows.concat(d.rows || []);
+    } catch (e) {
+      h.error = e.message;
+    } finally {
+      h.loading = false;
+      renderSchemeHistory();
+    }
+  }
+
+  /** 管理员清空当前玩法的卡片记录；两次点击确认 */
+  async function clearSchemeHistory() {
+    const h = state.rhythm.schemeHist;
+    if (!state.user || state.user.role !== 'admin' || h.loading || h.clearing) return;
+    if (!h.armed) {
+      h.armed = true;
+      renderSchemeHistory();
+      if (h.clearTimer) clearTimeout(h.clearTimer);
+      h.clearTimer = setTimeout(() => {
+        h.armed = false;
+        h.clearTimer = null;
+        renderSchemeHistory();
+      }, 4000);
+      toast('再次点击「再点确认」清空当前玩法的卡片记录');
+      return;
+    }
+    if (h.clearTimer) { clearTimeout(h.clearTimer); h.clearTimer = null; }
+    h.armed = false;
+    h.clearing = true;
+    renderSchemeHistory();
+    try {
+      const res = await fetch('/api/admin/scheme/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ market: schemeHistKey(), confirm: 'CLEAR' }),
+      });
+      let d = null;
+      try { d = await res.json(); } catch (e) { /* ignore */ }
+      if (!res.ok || !d || d.ok === false) {
+        throw new Error((d && d.msg) || ('HTTP ' + res.status));
+      }
+      h.page = 0;
+      h.total = 0;
+      h.rows = [];
+      h.summary = null;
+      toast('已清空 ' + (d.cleared || 0) + ' 条卡片记录，本期三卡会继续自动入账');
+    } catch (e) {
+      toast('清空失败：' + e.message, 'error');
+    } finally {
+      h.clearing = false;
+      loadSchemeHistory(true);
+    }
+  }
+
+  function setSchemeHistory(open) {
+    const h = state.rhythm.schemeHist;
+    if (h.open === open) return;
+    h.open = open;
+    if (!open) {
+      h.armed = false;
+      if (h.clearTimer) { clearTimeout(h.clearTimer); h.clearTimer = null; }
+    }
+    if (open) {
+      for (const other of [state.rhythm.history, state.rhythm.shadowHist]) {
+        other.open = false;
+        other.armed = false;
+        if (other.clearTimer) { clearTimeout(other.clearTimer); other.clearTimer = null; }
+      }
+      state.rhythm.shadowOpen = false;
+    }
+    renderRhythm();
+    resetRhythmScroll();
+    if (open) loadSchemeHistory(true);
   }
 
   function shadowHistRow(rec) {
@@ -3310,11 +3407,14 @@
     if (!open) {
       h.armed = false;
       if (h.clearTimer) { clearTimeout(h.clearTimer); h.clearTimer = null; }
-    } else if (state.rhythm.history.open) {
+    } else {
       const rh = state.rhythm.history;
-      rh.open = false;
-      rh.armed = false;
-      if (rh.clearTimer) { clearTimeout(rh.clearTimer); rh.clearTimer = null; }
+      const sc = state.rhythm.schemeHist;
+      for (const other of [rh, sc]) {
+        other.open = false;
+        other.armed = false;
+        if (other.clearTimer) { clearTimeout(other.clearTimer); other.clearTimer = null; }
+      }
     }
     renderRhythm();
     resetRhythmScroll();
@@ -3334,6 +3434,10 @@
       sh.open = false;
       sh.armed = false;
       if (sh.clearTimer) { clearTimeout(sh.clearTimer); sh.clearTimer = null; }
+      const sc = r.schemeHist;
+      sc.open = false;
+      sc.armed = false;
+      if (sc.clearTimer) { clearTimeout(sc.clearTimer); sc.clearTimer = null; }
     }
     renderRhythm();
     resetRhythmScroll();
@@ -3351,11 +3455,13 @@
     const hist = r.history.open;
     const shHist = !!r.shadowHist.open;
     const shOpen = !!r.shadowOpen;
-    const hideMain = hist || shHist || shOpen;
+    const scHist = !!r.schemeHist.open;
+    const hideMain = hist || shHist || shOpen || scHist;
     if (d) $('#rhythmTarget').textContent = d.targetIssue || '——';
     $$('#rhythmTabs button').forEach((b) => b.classList.toggle('active', b.dataset.mkt === r.market));
     $('#rhythmTabs').hidden = shOpen;
     $('#rhythmHistory').hidden = !hist;
+    $('#schemeHistory').hidden = !scHist;
     $('#shadowHistory').hidden = !shHist;
     $('#shadowLab').hidden = true;
     $('#rhythmCards').hidden = hideMain;
@@ -3366,6 +3472,11 @@
     if (hist) {
       if (d) renderRhythmLedger(d);
       renderRhythmHistory();
+      return;
+    }
+    if (scHist) {
+      $('#rhythmLedger').hidden = true;
+      renderSchemeHistory();
       return;
     }
     if (shHist) {
@@ -3404,6 +3515,7 @@
     if (mkt) state.rhythm.market = mkt;
     state.rhythm.shadowOpen = false;
     state.rhythm.history = { open: false, page: 0, total: 0, loading: false, rows: [], error: '' };
+    state.rhythm.schemeHist = { open: false, name: '', page: 0, total: 0, loading: false, rows: [], summary: null, error: '', clearing: false, armed: false, clearTimer: null };
     state.rhythm.shadowHist = { open: false, track: 'review_oe', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null };
     m.hidden = false;
     m.setAttribute('aria-hidden', 'false');
@@ -3968,8 +4080,6 @@
     // 预测记录弹框
     const logBtn = $('#fpLogBtn');
     if (logBtn) logBtn.addEventListener('click', () => openPredModal());
-    const dgLogBtn = $('#dgLogBtn');
-    if (dgLogBtn) dgLogBtn.addEventListener('click', () => openPredModal('dg'));
     const biOpenBtn = $('#biOpenBtn');
     if (biOpenBtn) biOpenBtn.addEventListener('click', () => openPredModal('bi'));
     const bpGenBtn = $('#bpGen');
@@ -4057,8 +4167,6 @@
     // 算法规律分析弹框
     const rhythmBtn = $('#rhythmBtn');
     if (rhythmBtn) rhythmBtn.addEventListener('click', () => openRhythmModal(state.formula.market));
-    const dgRhythmBtn = $('#dgRhythmBtn');
-    if (dgRhythmBtn) dgRhythmBtn.addEventListener('click', () => openRhythmModal('combo'));
     $('#rhythmClose').addEventListener('click', closeRhythmModal);
     $('#rhythmRefresh').addEventListener('click', () => loadRhythm());
     const rhythmShadowBtn = $('#rhythmShadowBtn');
@@ -4073,8 +4181,13 @@
       const btn = e.target.closest('button[data-mkt]');
       if (!btn || state.rhythm.market === btn.dataset.mkt) return;
       state.rhythm.market = btn.dataset.mkt;
+      if (state.rhythm.schemeHist.open && btn.dataset.mkt === 'combo') {
+        setSchemeHistory(false);
+        return;
+      }
       renderRhythm();
       if (state.rhythm.history.open) loadRhythmHistory(true);
+      if (state.rhythm.schemeHist.open) loadSchemeHistory(true);
     });
     const rhythmTableEl = $('#rhythmTable');
     if (rhythmTableEl) rhythmTableEl.addEventListener('click', function (e) {
@@ -4090,6 +4203,19 @@
     });
     const rlMoreBtn = $('#rlMoreBtn');
     if (rlMoreBtn) rlMoreBtn.addEventListener('click', () => setRhythmHistory(true));
+    const rlCardsBtn = $('#rlCardsBtn');
+    if (rlCardsBtn) rlCardsBtn.addEventListener('click', () => setSchemeHistory(true));
+    const scBack = $('#scHistoryBack');
+    if (scBack) scBack.addEventListener('click', () => setSchemeHistory(false));
+    const scMore = $('#scHistoryMore');
+    if (scMore) scMore.addEventListener('click', () => loadSchemeHistory(false));
+    const scClear = $('#scHistoryClear');
+    if (scClear) scClear.addEventListener('click', clearSchemeHistory);
+    const fpSchemeLogBtn = $('#fpSchemeLogBtn');
+    if (fpSchemeLogBtn) fpSchemeLogBtn.addEventListener('click', () => {
+      openRhythmModal(state.formula.market);
+      setSchemeHistory(true);
+    });
     const rhBack = $('#rhHistoryBack');
     if (rhBack) rhBack.addEventListener('click', () => setRhythmHistory(false));
     const rhMore = $('#rhHistoryMore');

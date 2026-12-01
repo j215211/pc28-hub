@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=61">
+<link rel="stylesheet" href="assets/app.css?v=67">
 </head>
 <body>
 
@@ -167,7 +167,7 @@
     </article>
   </section>
 
-  <div class="zone-label"><span>本期决策</span><i>DECISION · 推荐 / 双组 / 模拟</i></div>
+  <div class="zone-label"><span>本期决策</span><i>DECISION · 推荐 / 模拟</i></div>
 
   <!-- 最优预测方案：大白单双 / 大小算法实测排行 -->
   <section class="panel formula-panel" id="formulaPanel">
@@ -200,7 +200,6 @@
         <div class="fp-pick" id="fpPick">—</div>
         <div class="fp-pick-sub" id="fpPickSub">等待算法数据…</div>
         <div class="fp-tracks" id="fpTracks"></div>
-        <div class="fp-kill" id="fpKill" hidden></div>
         <div class="fp-meter" aria-hidden="true">
           <span class="fp-meter-odd" id="fpMeterOdd"></span>
           <span class="fp-meter-even" id="fpMeterEven"></span>
@@ -214,71 +213,21 @@
       </article>
 
       <div class="fp-schemes-wrap">
-        <div class="fp-side-label" id="fpSchemesLabel">综合评分前三 · 各自方向</div>
+        <div class="fp-side-head">
+          <div class="fp-side-label" id="fpSchemesLabel">池内同向优先 · 反向对照</div>
+          <button type="button" class="fp-side-log" id="fpSchemeLogBtn" title="查看每期三卡的算法名称、方向与开奖复核">卡片记录 ›</button>
+        </div>
         <div class="fp-schemes" id="fpSchemes">
           <article class="fp-scheme skeleton"></article>
           <article class="fp-scheme skeleton"></article>
           <article class="fp-scheme skeleton"></article>
         </div>
+        <div class="fp-matrix" id="fpSchemeMatrix"></div>
+        <div class="fp-kill" id="fpKill" hidden></div>
+        <div class="fp-combos" id="fpCombos" hidden></div>
       </div>
     </div>
 
-  </section>
-
-  <!-- 双组推荐：组合算法大小×单双双维共识 -->
-  <section class="panel dg-panel" id="dualPanel">
-    <div class="panel-bracket"></div>
-    <header class="panel-head dg-head">
-      <div>
-        <h2>双组推荐 <span class="dg-tag">COMBO</span></h2>
-        <p class="sub" id="dgSub">结构底 + 上游轻倾斜 · 大小 × 单双 两组覆盖</p>
-      </div>
-      <div class="dg-head-side">
-        <span class="fp-target">下期 <b id="dgIssue">——</b></span>
-        <span class="fp-status is-loading" id="dgStatus"><i class="dot"></i>同步中…</span>
-        <button class="fp-log dg-rhythm" id="dgRhythmBtn" type="button">规律分析</button>
-        <button class="fp-log" id="dgLogBtn" type="button">双组记录</button>
-      </div>
-    </header>
-
-    <div class="dg-body">
-      <article class="dg-hero">
-        <div class="dg-hero-top">
-          <span class="fp-hero-label">DUAL PICK · 推荐双组</span>
-          <span class="fp-level" id="dgLevel">—</span>
-        </div>
-        <div class="dg-pair" id="dgPair">
-          <span class="dg-cell is-wait">—</span><span class="dg-plus">+</span><span class="dg-cell is-wait">—</span>
-        </div>
-        <div class="dg-pair-sub" id="dgPairSub">等待组合算法发布下期预测…</div>
-        <div class="dg-votes">
-          <div class="dg-vote">
-            <div class="dg-vote-head"><span>上游大小票</span><b id="dgBsTxt">—</b></div>
-            <div class="dg-bar"><span class="dg-bar-a" id="dgBsA"></span><span class="dg-bar-b" id="dgBsB"></span></div>
-          </div>
-          <div class="dg-vote">
-            <div class="dg-vote-head"><span>上游单双票</span><b id="dgOeTxt">—</b></div>
-            <div class="dg-bar"><span class="dg-bar-a" id="dgOeA"></span><span class="dg-bar-b" id="dgOeB"></span></div>
-          </div>
-        </div>
-        <ul class="dg-reasons" id="dgReasons"></ul>
-      </article>
-
-      <div class="dg-side">
-        <div class="dg-block">
-          <div class="dg-block-head"><span>四象支持度</span><span class="dg-mini">结构底 · 上游微调</span></div>
-          <div class="dg-quad" id="dgQuad"></div>
-        </div>
-        <div class="dg-block">
-          <div class="dg-block-head"><span>候选双组</span><span class="dg-mini">6 种两组覆盖</span></div>
-          <div class="dg-pairs" id="dgPairs"></div>
-        </div>
-        <div class="dg-block dg-history-block">
-          <div class="dg-block-head"><span>近期双组</span><span class="dg-mini" id="dgHistNote">按任一组命中判定</span></div>
-          <div class="dg-hist" id="dgHistory"><span class="dg-hist-empty">暂无记录</span></div>
-        </div>
-      </div>
-    </div>
   </section>
 
   <!-- 模拟积分投注：多算法独立赛程 · 动态下注 · 止损止盈 -->
@@ -309,52 +258,6 @@
       </div>
     </div>
     <p class="dg-disclaimer">模拟积分仅用于策略对照，不可兑换，不涉及真实资金。每条赛道独立起赛，初始积分、下注策略、赔率、止损止盈与参与赛道均在后台「模拟投注」配置；触发止盈 / 止损 / 轮数上限后自动开启下一轮，历史会话与注单永久留档。</p>
-  </section>
-
-  <!-- 市场概览：压缩指标条 -->
-  <section class="panel kpi-strip" id="kpis" aria-label="市场概览">
-    <div class="ks-lead">
-      <b>市场概览</b>
-      <i>MARKET · 近 100 期</i>
-    </div>
-    <div class="ks-items">
-      <div class="ks-item">
-        <div class="ks-label"><span>大小占比</span><span class="kpi-tag" id="kpiBigTag">—</span></div>
-        <div class="ks-main"><b id="kpiBigPct">--</b><i>%</i>
-          <span class="ks-note"><span class="c-big" id="kpiBigN">大 --</span><span class="c-small" id="kpiSmallN">小 --</span></span>
-        </div>
-        <div class="mini-split"><span class="seg seg-big" id="segBig"></span><span class="seg seg-small" id="segSmall"></span></div>
-      </div>
-      <div class="ks-item">
-        <div class="ks-label"><span>单双占比</span><span class="kpi-tag" id="kpiOddTag">—</span></div>
-        <div class="ks-main"><b id="kpiOddPct">--</b><i>%</i>
-          <span class="ks-note"><span class="c-odd" id="kpiOddN">单 --</span><span class="c-even" id="kpiEvenN">双 --</span></span>
-        </div>
-        <div class="mini-split"><span class="seg seg-odd" id="segOdd"></span><span class="seg seg-even" id="segEven"></span></div>
-      </div>
-      <div class="ks-item">
-        <div class="ks-label"><span>平均和值</span><span class="kpi-tag">理论 13.5</span></div>
-        <div class="ks-main"><b id="kpiAvgSum">--</b><i class="unit">点</i>
-          <span class="ks-note">今日 <b id="todayAvg">--</b> · 昨日 <b id="yestAvg">--</b></span>
-        </div>
-        <div class="spark ks-spark" id="avgSpark"></div>
-      </div>
-      <div class="ks-item">
-        <div class="ks-label"><span>当前连开</span><span class="kpi-tag">最长 <b id="maxStreakTxt">—</b></span></div>
-        <div class="ks-main"><b id="kpiStreak">--</b><i class="unit" id="kpiStreakUnit"></i></div>
-        <div class="ks-pills">
-          <span class="pill" id="streakBigPill">大小 —</span>
-          <span class="pill" id="streakOddPill">单双 —</span>
-        </div>
-      </div>
-      <div class="ks-item">
-        <div class="ks-label"><span>数据仓库</span><span class="kpi-tag">LOCAL</span></div>
-        <div class="ks-main"><b id="kpiTotal">--</b><i class="unit">期</i>
-          <span class="ks-note">覆盖 <b id="kpiDays">--</b> 天</span>
-        </div>
-        <div class="ks-range" id="kpiRange" title="数据覆盖区间">——</div>
-      </div>
-    </div>
   </section>
 
   <!-- 智能解读 -->
@@ -719,6 +622,7 @@
         <span class="rl-dim" id="rlDim">单双</span>
         <b class="rl-rate" id="rlRate">—</b>
         <span class="rl-sub" id="rlSub">尚无复核记录</span>
+        <button type="button" class="rl-more" id="rlCardsBtn">卡片记录 ›</button>
         <button type="button" class="rl-more" id="rlMoreBtn">历史记录 ›</button>
       </div>
       <div class="rl-grid">
@@ -750,6 +654,19 @@
       </div>
       <div class="rh-scroll">
         <table class="rh-table" id="rhHistoryTable"></table>
+      </div>
+    </div>
+    <div class="rhythm-history" id="schemeHistory" hidden>
+      <div class="rh-head">
+        <button type="button" class="rh-back" id="scHistoryBack">‹ 返回分析</button>
+        <span class="rh-title" id="scHistoryTitle">卡片记录</span>
+        <span class="rh-count" id="scHistoryCount">—</span>
+        <button type="button" class="rh-clear" id="scHistoryClear" hidden title="仅管理员：清空当前玩法的卡片记录">清空卡片</button>
+        <button type="button" class="rh-more" id="scHistoryMore">加载更多</button>
+      </div>
+      <div class="sc-stats" id="scStats" hidden></div>
+      <div class="rh-scroll">
+        <table class="rh-table sc-table" id="scHistoryTable"></table>
       </div>
     </div>
     <div class="rhythm-history" id="shadowHistory" hidden>
@@ -846,6 +763,6 @@
 </div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=79"></script>
+<script src="assets/app.js?v=85"></script>
 </body>
 </html>
