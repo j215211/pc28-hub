@@ -499,7 +499,42 @@
 .sim-lane-item .sli-name { flex: 1; font-size: 12px; color: #dbe9ff; }
 .sim-lane-item .sli-meta { font-size: 10px; color: var(--dim, #7d8ca3); }
 .sim-lane-item.is-off { opacity: .5; }
-.sim-pos { color: #8df0c8; }
-.sim-neg { color: #ff9cb0; }
+.a-table td.sim-pos, .a-table th.sim-pos { color: #8df0c8; }
+.a-table td.sim-neg, .a-table th.sim-neg { color: #ff9cb0; }
+.sim-sess-sum { display: flex; gap: 14px; padding: 14px 18px; border-bottom: 1px solid rgba(88, 158, 255, .1); background: rgba(6, 14, 27, .3); flex-wrap: wrap; }
+.sim-sess-sum .sss-main { flex: 1; min-width: 220px; display: flex; align-items: baseline; gap: 12px; padding: 6px 12px; border: 1px solid rgba(88, 158, 255, .14); border-radius: 11px; }
+.sim-sess-sum .sss-main span { font-size: 11.5px; color: var(--dim, #7d8ca3); }
+.sim-sess-sum .sss-main b { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sim-sess-sum .sss-main b.is-pos { color: #8df0c8; }
+.sim-sess-sum .sss-main b.is-neg { color: #ff9cb0; }
+.sim-sess-sum .sss-item { min-width: 150px; display: flex; flex-direction: column; gap: 3px; padding: 6px 12px; }
+.sim-sess-sum .sss-item span { font-size: 11px; color: var(--dim, #7d8ca3); }
+.sim-sess-sum .sss-item b { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sim-sess-sum .sss-item i { font-size: 10.5px; color: var(--dim, #7d8ca3); font-style: normal; }
+.sim-sess-sum .sss-item i em { color: #cfe1ff; }
+.sim-lane-detail { border-bottom: 1px solid rgba(88, 158, 255, .1); }
+.sim-lane-detail .sld-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px 4px; }
+.sim-lane-detail .sld-head span { font-size: 11.5px; color: var(--dim, #7d8ca3); letter-spacing: .02em; }
+.sim-lane-detail tr.sld-row { cursor: pointer; }
+.sim-lane-detail tr.sld-row:hover td { background: rgba(76, 141, 255, .05); }
+.sim-lane-detail tr.sld-row.is-filtered td { background: rgba(46, 230, 214, .07); }
+.sim-lane-detail tr.sld-row.is-filtered td:first-child { box-shadow: inset 2px 0 0 #2ee6d6; }
 @media (max-width: 1100px) { .sim-lane-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 720px) { .sim-lane-grid { grid-template-columns: 1fr; } }
+/* 模拟投注子页签 */
+.sim-rule-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sim-rule-body { margin: 8px 0 0; line-height: 1.7; }
+.sim-tab-nav { display: flex; gap: 4px; width: fit-content; padding: 4px; margin-bottom: 12px; border: 1px solid rgba(88, 158, 255, .14); border-radius: 11px; background: rgba(6, 14, 27, .35); }
+.sim-tab-btn {
+  appearance: none; border: 0; background: transparent; color: var(--dim, #7d8ca3);
+  font-family: inherit; font-size: 12.5px; line-height: 1; padding: 8px 18px; border-radius: 8px;
+  cursor: pointer; transition: background .15s, color .15s;
+}
+.sim-tab-btn:hover { color: #cfe2ff; background: rgba(37, 99, 235, .08); }
+.sim-tab-btn.is-active { background: rgba(37, 99, 235, .18); color: #7fb3ff; box-shadow: inset 0 0 0 1px rgba(88, 158, 255, .35); }
+.sim-tab-panel[data-simtab-panel][hidden] { display: none !important; }
+.sim-tab-panel[data-simtab-panel="settings"] { display: grid; gap: 14px; align-content: start; }
+@media (max-width: 640px) {
+  .sim-tab-nav { width: 100%; }
+  .sim-tab-btn { flex: 1; padding: 8px 10px; }
+}

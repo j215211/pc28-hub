@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/auth.css?v=2">
-<link rel="stylesheet" href="assets/admin.css?v=9">
+<link rel="stylesheet" href="assets/admin.css?v=13">
 </head>
 <body class="admin-body">
 
@@ -495,8 +495,12 @@
 
       <!-- 模拟投注 -->
       <section class="tab-panel" data-panel="sim">
-        <div class="aalert info show" style="margin-bottom:14px">
-          模拟积分投注仅用于验证算法表现，不涉及真实资金。系统按赛道（算法来源 × 玩法）在每期开奖前自动落注，开奖后按本站开奖复核；每轮会话独立起始积分，触发止盈 / 止损 / 轮数上限或爆仓后结束，并按「自动续轮」立即开启下一轮。所有设置保存后下一期落注生效，进行中的会话保留原起止。
+        <div class="aalert info show sim-rule" style="margin-bottom:14px">
+          <div class="sim-rule-head">
+            <span>单双 / 大小 2.0 · 13/14 命中 1.6 · 双组格赔率 4.2/4.6 · 13/14 单边回本 · 保存后下一期生效</span>
+            <button type="button" class="abtn abtn-line abtn-sm" id="simRuleToggle">规则详情</button>
+          </div>
+          <p class="sim-rule-body" id="simRuleBody" hidden>模拟积分投注仅用于验证算法表现，不涉及真实资金。已停用模式赛道自动落注，仅保留「算法监测」：任选单个算法 0 注额跟踪，连错 N 期后开始真注（跟投 / 反买），中奖即停、继续监测；或「中跟错反」每期真注、依上期源预测对错翻转方向。每个监测止盈 / 止损 / 轮数上限 / 爆仓后自动开新一轮（手动停止不续）。结算：单双 / 大小 2.0 倍，和值 13/14 命中按 1.6 倍；双组注额平分两格，大单 / 小双 4.2、大双 / 小单 4.6，和值 13/14 时中的单边退还半注、未中的单边扣半注。所有设置保存后下一期落注生效。</p>
         </div>
 
         <div class="grid-4">
@@ -518,26 +522,21 @@
           <article class="stat blue">
             <div class="s-label"><span>会话轮次</span><span class="badge b-blue">SESSIONS</span></div>
             <div class="s-value" id="simStatSessions">—</div>
-            <div class="s-sub"><span>进行中 <b id="simStatActive">—</b> 轮</span></div>
+            <div class="s-sub"><span>进行中 <b id="simStatActive">—</b> 轮 · 监测 <b id="simStatMonitors">—</b>（下注 <b id="simStatBetting">—</b>）</span></div>
           </article>
         </div>
 
-        <article class="acard mt">
-          <div class="acard-head">
-            <div><h3>赛道开关</h3><p>LANES · 内置共识 / 规律分析 / 上游推荐 × 单双 / 大小 / 双组；勾选后立即参与模拟落注</p></div>
-            <div class="head-side">
-              <span class="badge b-gray" id="simLaneBadge">—</span>
-              <button type="button" class="abtn abtn-line abtn-sm" data-sim-lane-all>全开</button>
-              <button type="button" class="abtn abtn-line abtn-sm" data-sim-lane-none>全关</button>
-            </div>
-          </div>
-          <div class="set-body sim-lane-grid" id="simLaneList"><div class="a-empty">加载中…</div></div>
-        </article>
+        <div class="sim-tabs mt">
+          <nav class="sim-tab-nav" id="simTabNav">
+            <button type="button" class="sim-tab-btn is-active" data-simtab="summary">会话与汇总</button>
+            <button type="button" class="sim-tab-btn" data-simtab="settings">规则设置</button>
+          </nav>
 
-        <section class="set-section mt">
-          <div class="set-head">
-            <div><h4>资金与下注策略</h4><p>每个赛道独立一轮会话；动态注额受单注上下限与权益百分比约束</p></div>
-          </div>
+          <div class="sim-tab-panel" data-simtab-panel="settings" hidden>
+            <section class="set-section">
+              <div class="set-head">
+                <div><h4>资金与下注策略</h4><p>每个监测独立一轮会话；动态注额受单注上下限与权益百分比约束</p></div>
+              </div>
           <div class="set-body">
             <div class="afield full">
               <div class="switch-row">
@@ -602,17 +601,62 @@
               <input class="ainput" id="set-sim_odds_bs" data-key="sim_odds_bs" type="number" min="1.01" max="10" step="0.01">
             </div>
             <div class="afield">
-              <label for="set-sim_odds_dg">双组赔率</label>
-              <input class="ainput" id="set-sim_odds_dg" data-key="sim_odds_dg" type="number" min="1.01" max="10" step="0.01">
-              <p class="hint">命中盈利 = 注额 ×（赔率 − 1）；未中扣注额。</p>
+              <label for="set-sim_mid_odds">13/14 命中赔率（单双/大小）</label>
+              <input class="ainput" id="set-sim_mid_odds" data-key="sim_mid_odds" type="number" min="1" max="10" step="0.01">
+              <p class="hint">和值 13 或 14 时单注命中按该赔率赔付；未中仍输注。</p>
             </div>
-          </div>
-        </section>
+            <div class="afield">
+              <label for="set-sim_odds_dg_a">双组格赔率 · 大单/小双</label>
+              <input class="ainput" id="set-sim_odds_dg_a" data-key="sim_odds_dg_a" type="number" min="1.01" max="20" step="0.01">
+            </div>
+            <div class="afield">
+              <label for="set-sim_odds_dg_b">双组格赔率 · 大双/小单</label>
+              <input class="ainput" id="set-sim_odds_dg_b" data-key="sim_odds_dg_b" type="number" min="1.01" max="20" step="0.01">
+              <p class="hint">双组注额平分两格；命中一格盈利 = 半注 × 格赔率 − 全注。</p>
+            </div>
+            <div class="afield full">
+              <div class="switch-row">
+                <div class="sr-main"><b>双组 13/14 单边回本</b><span>和值 13 或 14 时：中的单边退还半注、未中的单边扣除半注（双边未中扣全注）；关闭则按正常格赔率结算。</span></div>
+                <label class="pswitch"><input type="checkbox" data-key="sim_dg_push"><span class="track"><span class="thumb"></span></span></label>
+              </div>
+            </div>
+            </div>
+            </section>
 
-        <section class="set-section mt">
-          <div class="set-head">
-            <div><h4>止损止盈与会话</h4><p>按每轮已结算注单盈亏计算；0 表示关闭该条件</p></div>
-          </div>
+            <section class="set-section">
+              <div class="set-head">
+                <div><h4>算法监测默认值</h4><p>前台创建监测时的预填参数；每个监测会话可单独覆盖</p></div>
+              </div>
+          <div class="set-body">
+            <div class="afield">
+              <label for="set-sim_monitor_trigger">连错触发期数</label>
+              <input class="ainput" id="set-sim_monitor_trigger" data-key="sim_monitor_trigger" type="number" min="1" max="50">
+              <p class="hint">源算法连续错 N 期后开始真注；真注中奖即停、回到监测。</p>
+            </div>
+            <div class="afield">
+              <label for="set-sim_monitor_direction">触发后方向</label>
+              <select class="ainput" id="set-sim_monitor_direction" data-key="sim_monitor_direction">
+                <option value="follow">跟投（同源方向）</option>
+                <option value="opposite">反买（翻转方向）</option>
+                <option value="adaptive">中跟错反（每期真注·依上期对错）</option>
+              </select>
+            </div>
+            <div class="afield">
+              <label for="set-sim_monitor_stake_mode">监测下注策略</label>
+              <select class="ainput" id="set-sim_monitor_stake_mode" data-key="sim_monitor_stake_mode">
+                <option value="flat">固定注额</option>
+                <option value="loss">连错加倍</option>
+                <option value="balance">权益百分比</option>
+              </select>
+              <p class="hint">加倍只计真注连错；监测观察行不计（双组 13/14 单边回本按未中计，计入连错）。</p>
+            </div>
+            </div>
+            </section>
+
+            <section class="set-section">
+              <div class="set-head">
+                <div><h4>止损止盈与会话</h4><p>按每轮已结算注单盈亏计算；0 表示关闭该条件</p></div>
+              </div>
           <div class="set-body">
             <div class="afield">
               <label for="set-sim_take_profit">止盈（本轮盈利达到）</label>
@@ -632,33 +676,58 @@
                 <label class="pswitch"><input type="checkbox" data-key="sim_auto_next"><span class="track"><span class="thumb"></span></span></label>
               </div>
             </div>
+            </div>
+            </section>
+
+            <div class="save-bar">
+              <span class="sb-hint" id="simSavedHint">修改后点击保存，下一期落注按新配置执行。</span>
+              <button type="button" class="abtn abtn-primary" id="simSaveBtn">保存模拟投注设置</button>
+            </div>
           </div>
-        </section>
 
-        <div class="save-bar">
-          <span class="sb-hint" id="simSavedHint">修改后点击保存，下一期落注按新配置执行。</span>
-          <button type="button" class="abtn abtn-primary" id="simSaveBtn">保存模拟投注设置</button>
-        </div>
-
-        <article class="acard mt">
+          <div class="sim-tab-panel is-active" data-simtab-panel="summary">
+            <article class="acard">
           <div class="acard-head">
-            <div><h3>最近会话</h3><p>SESSIONS · 进行中置顶，新轮在前；每轮独立积分与盈亏峰值</p></div>
+            <div><h3>最近会话</h3><p>SESSIONS · 进行中置顶，新轮在前；每轮独立积分与盈亏峰值；点击行「明细」查看该轮下注数据</p></div>
             <div class="head-side">
               <button type="button" class="abtn abtn-line abtn-sm" id="simAdminRefresh">刷新</button>
               <button type="button" class="abtn abtn-danger abtn-sm" id="simClearBtn">清空模拟数据</button>
             </div>
           </div>
+          <div class="sim-sess-sum" id="simSessSum">
+            <div class="sss-main"><span>全部轮次盈亏总和</span><b id="simSumProfit">—</b></div>
+            <div class="sss-item"><span>总轮数</span><b id="simSumRounds">—</b><i>进行中 <em id="simSumActive">—</em> · 已结束 <em id="simSumEnded">—</em></i></div>
+            <div class="sss-item"><span>全部注单</span><b id="simSumBets">—</b><i>命中率 <em id="simSumHit">—</em> · 回本 <em id="simSumPush">—</em></i></div>
+          </div>
+          <div class="sim-lane-detail">
+            <div class="sld-head">
+              <span>轮数详情 · 按赛道聚合全部轮次</span>
+              <button type="button" class="abtn abtn-line abtn-sm" id="simLaneFilterClear">清除筛选</button>
+            </div>
+            <div class="table-scroll">
+              <table class="a-table a-table-sm">
+                <thead>
+                  <tr><th>赛道</th><th>轮数</th><th>进行中</th><th>盈亏小计</th><th>注数</th><th>中/错/回</th><th>命中率</th><th>最近轮次</th></tr>
+                </thead>
+                <tbody id="simLaneDetailBody">
+                  <tr><td colspan="8" class="empty-row">加载中…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
           <div class="table-scroll">
             <table class="a-table">
               <thead>
-                <tr><th>轮次</th><th>赛道</th><th>积分起→止</th><th>盈亏</th><th>峰值</th><th>回撤</th><th>注数</th><th>结束原因</th><th>开始</th><th>结束</th></tr>
+                <tr><th>轮次</th><th>赛道</th><th>积分起→止</th><th>盈亏</th><th>峰值</th><th>回撤</th><th>注数</th><th>结束原因</th><th>开始</th><th>结束</th><th>操作</th></tr>
               </thead>
               <tbody id="simSessBody">
-                <tr><td colspan="10" class="empty-row">加载中…</td></tr>
+                <tr><td colspan="11" class="empty-row">加载中…</td></tr>
               </tbody>
             </table>
           </div>
-        </article>
+            </article>
+          </div>
+        </div>
       </section>
 
       <!-- 显示与算法 -->
@@ -1199,7 +1268,29 @@
   </div>
 </div>
 
+<!-- 轮次下注明细 -->
+<div class="amodal-mask" id="simBetsModal" hidden>
+  <div class="amodal wide" role="dialog" aria-modal="true" aria-labelledby="simBetsTitle">
+    <header class="amodal-head">
+      <div><h3 id="simBetsTitle">轮次下注明细</h3><p id="simBetsSub">BETS</p></div>
+      <button type="button" class="amodal-close" data-close="simBetsModal" aria-label="关闭">×</button>
+    </header>
+    <div class="amodal-body">
+      <div class="table-scroll" style="max-height:56vh">
+        <table class="a-table a-table-sm">
+          <thead>
+            <tr><th>期号</th><th>投注</th><th>积分</th><th>赔率</th><th>结果</th><th>盈亏</th><th>余额</th><th>时间</th></tr>
+          </thead>
+          <tbody id="simBetsBody">
+            <tr><td colspan="8" class="empty-row">加载中…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
-<script src="assets/admin.js?v=20"></script>
+<script src="assets/admin.js?v=26"></script>
 </body>
 </html>

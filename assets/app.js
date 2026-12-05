@@ -33,11 +33,14 @@
     pred: { data: null, market: 'oe', loading: false },
     builtin: { data: null, loading: false, projHorizon: 8, projRunId: null, projBusy: false },
     trend: { data: null, market: 'oe', range: 30, sel: [], loading: false, timer: null },
-    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, shadowOpen: false, history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null }, schemeHist: { open: false, name: '', page: 0, total: 0, loading: false, rows: [], summary: null, error: '', clearing: false, armed: false, clearTimer: null }, shadowHist: { open: false, track: 'review_oe', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
+    rhythm: { data: null, market: 'oe', loading: false, timer: null, sort: { key: '', dir: 'desc' }, shadowOpen: false, algoMkt: 'all', algoSort: 'rate', history: { open: false, page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null }, schemeHist: { open: false, name: '', page: 0, total: 0, loading: false, rows: [], summary: null, error: '', clearing: false, armed: false, clearTimer: null }, shadowHist: { open: false, track: 'review_oe', name: '', sub: '', baseline: '', page: 0, total: 0, loading: false, rows: [], error: '', clearing: false, armed: false, clearTimer: null } },
+    fusion: { data: null, loading: false, timer: null, history: { open: false, result: 'all', page: 0, total: 0, rows: [], loading: false, error: '', clearing: false, armed: false, clearTimer: null } },
     scratch: { enabled: null, issue: '', layer: null, modalLayer: null },
     sim: {
       data: null, loading: false, timer: null,
-      history: { open: false, tab: 'sessions', lane: 'all', page: 0, total: 0, rows: [], loading: false, error: '' },
+      checked: [],
+      history: { open: false, tab: 'sessions', lane: 'all', kind: 'all', result: 'all', status: 'all', session: 0, sessionName: '', sessionSeq: 0, laneLabel: '', page: 0, total: 0, rows: [], loading: false, error: '' },
+      mon: { open: false, loading: false, catalog: null, q: '', picked: {}, creating: false, error: '' },
     },
   };
 
@@ -1025,6 +1028,7 @@
     top3: '前三多数',
     wide: '宽池多数',
     dual: '组合双组',
+    dyn: '方向动态',
     fallback: '宽池回退',
     legacy: '旧口径',
   };
@@ -2371,6 +2375,7 @@
     cluster: '形态簇投票',
     fuse: '双轨融合',
     tilt: '强票倾斜',
+    dyn: '方向动态',
     base: '结构底',
   };
   const RHYTHM_NAME = { oe: '单双', bs: '大小', combo: '组合 · 双组' };
@@ -2440,7 +2445,9 @@
     const cnt = f.counts || {};
     const cntTxt = Object.keys(cnt).map((k) => k + ' ' + cnt[k]).join(' · ');
     let state;
-    if (f.applied) {
+    if (f.rolledBack) {
+      state = '改判已回滚（770 帧净负），仅 0 权重参考';
+    } else if (f.applied) {
       state = f.changed && x.cluster
         ? '打平改判 ' + escHtml(x.cluster.base) + '→' + escHtml(x.pred)
         : '打平且与簇票一致';
@@ -2490,14 +2497,24 @@
       const votes = dg.votes || {};
       const voteTxt = Object.keys(votes).filter((k) => votes[k]).map((k) => k + ' ' + votes[k]).join(' · ');
       const f = dg.fuse || {};
-      let sub = (dg.comboMode === 'tilt' ? '结构底 + 强票倾斜' : '无强票，保持结构底') +
-        ' · 理论覆盖 ' + dg.base + '%';
+      const dyn = dg.dyn;
+      let sub;
+      if (dyn && dyn.side) {
+        const sideName = dyn.side === 'oe' ? '单双' : '大小';
+        const other = dyn.side === 'oe'
+          ? (dyn.sBs != null ? '（大小 ' + dyn.sBs + '%）' : '')
+          : (dyn.sOe != null ? '（单双 ' + dyn.sOe + '%）' : '');
+        sub = '跟随更强方向：' + sideName + '簇票集中 ' + dyn.share + '%' + other +
+          ' → 覆盖「' + escHtml(dyn.pick) + '」边 · 两组基准 ' + dg.base + '%';
+      } else {
+        sub = '两侧方向幅度接近 → 保持结构底 · 两组基准 ' + dg.base + '%';
+      }
       if (f.reason === 'dir') {
         sub += ' · 方向格 ' + escHtml(f.dirCell) + ' 覆盖（' +
           (f.baseCells || []).map(escHtml).join('+') + '→' + (f.cells || []).map(escHtml).join('+') + '）';
       } else if (f.reason === 'kill' && f.killPartner) {
         sub += ' · 杀组换搭档 ' + escHtml(f.killPartner.from) + '→' + escHtml(f.killPartner.to);
-      } else if (dg.dirCell) {
+      } else if (dg.dirCell && !(dyn && dyn.side)) {
         sub += ' · 方向组 ' + escHtml(dg.dirCell) + (dg.aligned ? ' 已在推荐内' : ' 不在推荐内');
       }
       if (f.kill && f.kill.cell) {
@@ -2509,7 +2526,7 @@
         main: (dg.cells || []).map(escHtml).join('<span class="rc-plus">+</span>'),
         pair: true,
         badge: RHYTHM_MODE[dg.mode] || '',
-        sub: sub + (voteTxt ? ' · 票型 ' + voteTxt : ''),
+        sub: sub + (voteTxt ? ' · 组合票型参考 ' + voteTxt : ''),
         bt: rhythmBtText(dg.backtest, '恒对角', true),
       }));
     }
@@ -2645,7 +2662,114 @@
         '<div class="sh-cards">' + g.tracks.map(shadowCardHtml).join('') + '</div>' +
       '</section>'
     ).join('');
+    renderAlgoLab(d);
   }
+
+  /* ---------------- 内置算法库 100 路榜单 ---------------- */
+  const ALGO_MKT = { oe: '单双', bs: '大小', dg: '双组' };
+  const ALGO_BASE = { oe: 50, bs: 50, dg: 53.3 };
+
+  function algoRateCls(rate, mkt) {
+    if (rate == null) return '';
+    const b = ALGO_BASE[mkt] || 50;
+    if (rate >= b + 3) return 'is-up';
+    if (rate <= b - 3) return 'is-down';
+    return '';
+  }
+
+  function algoTrailHtml(trail) {
+    if (!Array.isArray(trail) || !trail.length) return '<span class="algo-sub">—</span>';
+    return '<span class="algo-trail" title="最近 ' + trail.length + ' 期（左旧右新）">' +
+      trail.map((h) => '<i class="' + (h ? 'is-hit' : 'is-miss') + '"></i>').join('') + '</span>';
+  }
+
+  function algoStreakVal(r) {
+    const s = r.streak || {};
+    if (!s.dir || !s.len) return 0;
+    return s.dir === 'hit' ? s.len : -s.len;
+  }
+
+  function algoRowHtml(r, rank) {
+    const rate = r.recentRate == null ? '—' : r.recentRate + '%';
+    const total = r.hitRate == null ? '—' : r.hitRate + '%';
+    const st = r.streak || {};
+    const stTxt = st.dir && st.len ? (st.dir === 'hit' ? '连中 ' + st.len : '连错 ' + st.len) : '—';
+    const stCls = st.dir === 'hit' ? 'sh-stk is-hit' : st.dir === 'miss' ? 'sh-stk is-miss' : 'sh-stk is-none';
+    return '<tr' + (rank <= 3 ? ' class="is-top"' : '') + '>' +
+      '<td class="algo-rank">' + rank + '</td>' +
+      '<td class="algo-name" title="' + escHtml(r.name + ' · ' + r.mech) + '"><b>' + escHtml(r.name) + '</b><i>' + escHtml(r.mech) + '</i></td>' +
+      '<td><span class="algo-mkt is-' + r.market + '">' + ALGO_MKT[r.market] + '</span></td>' +
+      '<td><span class="algo-pick' + (r.market === 'dg' ? ' is-pair' : '') + '">' + escHtml(r.pick || '—') + '</span></td>' +
+      '<td><span class="' + stCls + '">' + stTxt + '</span></td>' +
+      '<td class="algo-rate ' + algoRateCls(r.recentRate, r.market) + '" title="近 ' + RECENT_HINT + ' 期命中 ' + (r.recentHits || 0) + '/' + (r.recent || 0) + '">' + rate + '</td>' +
+      '<td class="algo-rate ' + algoRateCls(r.hitRate, r.market) + '" title="回测命中 ' + (r.hits || 0) + '/' + (r.settled || 0) + '">' + total + '</td>' +
+      '<td class="algo-sub">' + (r.bestHit || 0) + ' / ' + (r.bestMiss || 0) + '</td>' +
+      '<td>' + algoTrailHtml(r.trail) + '</td>' +
+      '<td class="algo-sub">' + (r.settled || 0) + '</td>' +
+      '</tr>';
+  }
+
+  const RECENT_HINT = 30;
+
+  function renderAlgoLab(d) {
+    const box = $('#algoLab');
+    if (!box) return;
+    const a = d && d.algo;
+    if (!a || !Array.isArray(a.algorithms) || !a.algorithms.length) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const mkt = state.rhythm.algoMkt || 'all';
+    const sort = state.rhythm.algoSort || 'rate';
+    $$('.algo-tab').forEach((b) => b.classList.toggle('is-on', b.dataset.mkt === mkt));
+    $$('.algo-sort-btn').forEach((b) => b.classList.toggle('is-on', b.dataset.sort === sort));
+
+    $('#algoMeta').textContent = a.count + ' 路 · 近 ' + a.frames + ' 帧 walk-forward · 下期 ' +
+      (a.targetIssue || '—') + ' · 0 权重 · 每次开奖后重算';
+
+    const ms = a.markets || {};
+    const stat = [];
+    stat.push('<span class="algo-stat">共 <b>' + a.count + '</b> 路 · 回测 <b>' + a.frames + '</b> 帧 · <b>' + a.elapsed + 'ms</b></span>');
+    for (const k of ['oe', 'bs', 'dg']) {
+      if (!ms[k]) continue;
+      stat.push('<span class="algo-stat">' + ALGO_MKT[k] + ' <b>' + ms[k].count + '</b> 路 · 近30均 <b>' +
+        (ms[k].avgRecent == null ? '—' : ms[k].avgRecent + '%') + '</b>' +
+        (ms[k].best ? ' · 榜首 <b>' + escHtml(ms[k].best.name) + '</b> ' + (ms[k].best.rate == null ? '—' : ms[k].best.rate + '%') : '') +
+        '</span>');
+    }
+    const dist = (a.dgDist || []).slice(0, 5);
+    if (dist.length) {
+      stat.push('<span class="algo-stat">双组候选 <b>' + (a.dgDist || []).length + '</b> 种 <em>' +
+        dist.map((x) => escHtml(x.pick) + ' ' + x.n).join(' · ') + ((a.dgDist || []).length > dist.length ? ' 等' : '') +
+        '</em></span>');
+    }
+    $('#algoStats').innerHTML = stat.join('');
+
+    let rows = a.algorithms.slice();
+    if (mkt !== 'all') rows = rows.filter((r) => r.market === mkt);
+    rows.sort((x, y) => {
+      if (sort === 'streak') {
+        const sx = algoStreakVal(x);
+        const sy = algoStreakVal(y);
+        if (sy !== sx) return sy - sx;
+      }
+      return (y.recentRate || 0) - (x.recentRate || 0) ||
+        (y.hitRate || 0) - (x.hitRate || 0) ||
+        algoStreakVal(y) - algoStreakVal(x) ||
+        (x.id < y.id ? -1 : 1);
+    });
+
+    const head = '<thead><tr>' +
+      '<th>#</th><th class="algo-name">算法 / 机制</th><th>玩法</th><th>下期</th>' +
+      '<th>当前连势</th><th>近30期</th><th>近240期</th><th>峰连/错</th><th>近12期</th><th>样本</th>' +
+      '</tr></thead>';
+    const body = rows.length
+      ? rows.map((r, i) => algoRowHtml(r, i + 1)).join('')
+      : '<tr><td colspan="10" class="t-empty">该玩法暂无算法</td></tr>';
+    $('#algoTable').innerHTML = head + '<tbody>' + body + '</tbody>';
+  }
+
 
   function renderRhythmVotes(d, mk) {
     const box = $('#rhythmVotes');
@@ -2661,9 +2785,13 @@
     const fuse = p.fuse || {};
     const kill = fuse.kill || null;
     const killCell = kill && kill.cell ? kill.cell : null;
+    const dyn = p.dyn;
+    const dynTxt = dyn && dyn.side
+      ? '方向动态：' + (dyn.side === 'oe' ? '单双' : '大小') + ' ' + dyn.share + '% → 覆盖「' + dyn.pick + '」'
+      : '两侧方向幅度接近 → 保持结构底';
     box.hidden = false;
-    box.innerHTML = '<div class="rv-head"><span>前 8 名组合算法 · 下期票型</span>' +
-      '<b>离开结构底需 ' + p.gate + ' / 8 票同格</b></div>' +
+    box.innerHTML = '<div class="rv-head"><span>组合算法下期票型（参考）</span>' +
+      '<b>' + dynTxt + '</b></div>' +
       (kill ? '<div class="rv-kill">杀组共识：杀 <b>' + escHtml(killCell) + '</b> ' + kill.share +
         '% · 池 ' + kill.pool + ' · 近 40 期杀中 ' + kill.acc + '% · 仅用于搭档选择' +
         (fuse.reason === 'kill' && fuse.killPartner
@@ -2901,12 +3029,20 @@
         (bt.bs.watch ? '；另有 ' + bt.bs.watch + ' 帧簇票打平观望（' + (bt.bs.watchRate == null ? '—' : bt.bs.watchRate + '%') + '）' : ''));
     } else if (r.market === 'combo' && bt.combo) {
       parts.push('本地 walk-forward ' + bt.combo.frames + ' 帧：融合（方向格 + 杀组挑搭档）' + bt.combo.fuse +
-        '% · 组合双组 ' + bt.combo.pair + '% · 恒对角 ' + bt.combo.diag + '% · 最高票单格 ' + bt.combo.cell + '%');
+        '% · 动态双组 ' + bt.combo.pair + '% · 恒对角 ' + bt.combo.diag + '% · 最高票单格 ' + bt.combo.cell + '%');
       const dg = d.recommend && d.recommend.dg;
       if (dg) {
-        const struct = dg.comboMode === 'tilt'
-          ? '「' + dg.topCell + '」拿到 ' + (dg.votes[dg.topCell] || 0) + '/8 票，与结构搭档组成 ' + (dg.comboCells || []).join(' + ')
-          : '无 ≥' + dg.gate + '/8 强票，保持结构底「大双 + 小单」';
+        const dyn = dg.dyn;
+        let struct;
+        if (dyn && dyn.side) {
+          const pairTxt = dyn.side === 'oe'
+            ? '单双 ' + dyn.share + '% / 大小 ' + (dyn.sBs == null ? '—' : dyn.sBs + '%')
+            : '大小 ' + dyn.share + '% / 单双 ' + (dyn.sOe == null ? '—' : dyn.sOe + '%');
+          struct = '动态双组跟随' + (dyn.side === 'oe' ? '单双' : '大小') + '方向「' + dyn.pick + '」（' +
+            pairTxt + '），覆盖 ' + (dg.cells || []).join(' + ');
+        } else {
+          struct = '两侧方向幅度接近，保持结构底「大双 + 小单」';
+        }
         const f = dg.fuse || {};
         const fm = f.reason === 'dir'
           ? '；融合方向格 ' + escHtml(f.dirCell) + '，改为 ' + (dg.cells || []).join(' + ')
@@ -3272,6 +3408,17 @@
     if (open) loadSchemeHistory(true);
   }
 
+  function shadowStk(rec) {
+    const s = rec.streak || null;
+    if (!s || !s.dir || !s.len) return '<span class="sh-stk is-none">—</span>';
+    const hit = s.dir === 'hit';
+    const title = rec.settled
+      ? '截至该期开奖后的连续' + (hit ? '命中' : '未中') + '次数'
+      : '预测时的当前连续' + (hit ? '命中' : '未中') + '次数';
+    return '<span class="sh-stk ' + (hit ? 'is-hit' : 'is-miss') + '" title="' + title + '">' +
+      (hit ? '连中' : '连错') + s.len + '</span>';
+  }
+
   function shadowHistRow(rec) {
     const actual = rec.settled
       ? escHtml(rec.actual || '—')
@@ -3286,6 +3433,7 @@
       '<td class="rh-sum">' + (rec.sum == null ? '—' : rec.sum) + '</td>' +
       '<td class="rh-c-act"><span class="rh-act">' + actual + '</span></td>' +
       '<td>' + res + '</td>' +
+      '<td class="sh-c-stk">' + shadowStk(rec) + '</td>' +
       '</tr>';
   }
 
@@ -3303,14 +3451,15 @@
         : '暂无记录');
     const head = '<thead><tr>' +
       '<th class="rh-c-issue">期号</th><th class="rh-c-time">记录时间</th>' +
-      '<th>候选</th><th>和值</th><th class="rh-c-act">实际</th><th>结果</th></tr></thead>';
+      '<th>候选</th><th>和值</th><th class="rh-c-act">实际</th><th>结果</th>' +
+      '<th class="sh-c-stk">连势</th></tr></thead>';
     let body;
     if (h.loading && !h.rows.length) {
-      body = '<tbody><tr><td colspan="6" class="t-empty">正在读取影子记录…</td></tr></tbody>';
+      body = '<tbody><tr><td colspan="7" class="t-empty">正在读取影子记录…</td></tr></tbody>';
     } else if (h.error) {
-      body = '<tbody><tr><td colspan="6" class="t-empty">加载失败：' + escHtml(h.error) + '</td></tr></tbody>';
+      body = '<tbody><tr><td colspan="7" class="t-empty">加载失败：' + escHtml(h.error) + '</td></tr></tbody>';
     } else if (!h.rows.length) {
-      body = '<tbody><tr><td colspan="6" class="t-empty">暂无影子记录，本期候选入账后自动累积</td></tr></tbody>';
+      body = '<tbody><tr><td colspan="7" class="t-empty">暂无影子记录，本期候选入账后自动累积</td></tr></tbody>';
     } else {
       body = '<tbody>' + h.rows.map(shadowHistRow).join('') + '</tbody>';
     }
@@ -3444,6 +3593,363 @@
     if (open && !r.data) loadRhythm();
   }
 
+  /* ---------------- 全源融合推荐 ---------------- */
+  const FU_DIM_LABEL = { oe: '单双 · 结论', bs: '大小 · 结论', dg: '双组 · 结论' };
+  const FU_ST_DIM = { oe: '单', bs: '大', dg: '组' };
+
+  function fuStreakText(st) {
+    if (!st || !st.dir || !st.len) return '—';
+    return (st.dir === 'hit' ? '连中 ' : '连错 ') + st.len;
+  }
+
+  function fuStreakChip(st) {
+    if (!st || !st.dir || !st.len) return '<span class="fu-verdict-chip is-pend">无连势</span>';
+    return '<span class="fu-verdict-chip ' + (st.dir === 'hit' ? 'is-hit' : 'is-miss') + '">' + fuStreakText(st) + '</span>';
+  }
+
+  function fuCardHtml(dim, latest) {
+    const detail = (latest && latest.detail) || {};
+    const picks = (latest && latest.picks) || {};
+    const dd = detail[dim] || null;
+    const pick = picks[dim] || '';
+    const conf = dd && dd.pct != null ? dd.pct + '%' : '—';
+    const cells = dim === 'dg'
+      ? ((dd && dd.cells) || String(pick).split('+').filter(Boolean))
+      : [];
+    const pickHtml = dim === 'dg'
+      ? cells.map(escHtml).join('<em>+</em>')
+      : escHtml(pick || '—');
+    let distHtml = '';
+    if (dim === 'oe' || dim === 'bs') {
+      const order = dim === 'oe' ? ['单', '双'] : ['大', '小'];
+      const dist = (dd && dd.dist) || {};
+      distHtml = '<div class="fu-dist">' + order.map((c) =>
+        '<div class="fu-dist-cell' + (c === pick ? ' is-pick' : '') + '">' +
+          '<span>' + c + '</span><b>' + (dist[c] == null ? '—' : dist[c] + '%') + '</b></div>'
+      ).join('') + '</div>';
+    } else {
+      const dist = (dd && dd.dist) || [];
+      distHtml = '<div class="fu-dist">' + dist.map((x) =>
+        '<div class="fu-dist-cell' + (cells.indexOf(x.cell) >= 0 ? ' is-pick' : '') + '">' +
+          '<span>' + escHtml(x.cell) + '</span><b>' + x.pct + '%</b></div>'
+      ).join('') + '</div>';
+    }
+    let foot;
+    if (latest && latest.settled) {
+      const hit = latest.hits && latest.hits[dim];
+      foot = '<span class="fu-verdict-chip ' + (hit ? 'is-hit' : 'is-miss') + '">' + (hit ? '符合' : '不符') + '</span>' +
+        fuStreakChip(latest.streak && latest.streak[dim]);
+    } else {
+      foot = '<span class="fu-verdict-chip is-pend">待开奖</span>' +
+        '<span class="fu-foot-dim">预测时 ' + fuStreakText(latest && latest.streak && latest.streak[dim]) + '</span>';
+    }
+    return '<article class="fu-card' + (dim === 'dg' ? ' is-pair' : '') + '">' +
+      '<div class="fu-card-head"><span>' + FU_DIM_LABEL[dim] + '</span><b class="fu-conf">' + conf + '</b></div>' +
+      '<div class="fu-pick">' + pickHtml + '</div>' +
+      distHtml +
+      '<div class="fu-card-foot">' + foot + '</div>' +
+      '</article>';
+  }
+
+  function fuKpiHtml(s) {
+    const pct = (v) => (v == null ? '—' : v + '%');
+    return '<div class="fu-kpi">' +
+      '<div class="fu-kpi-head"><span>' + escHtml(s.name) + ' · 符合率</span><b>' + pct(s.hitRate) + '</b></div>' +
+      '<div class="fu-kpi-grid">' +
+        '<div><span>已复核</span><i>' + (s.settled || 0) + ' 期</i></div>' +
+        '<div><span>近 30 期</span><i>' + pct(s.recentHitRate) + '</i></div>' +
+        '<div><span>当前连势</span><i>' + fuStreakText(s.streak) + '</i></div>' +
+        '<div><span>最长连中</span><i>' + (s.bestHit || 0) + ' 期</i></div>' +
+        '<div><span>最长连错</span><i>' + (s.bestMiss || 0) + ' 期</i></div>' +
+        '<div><span>待开奖</span><i>' + (s.pending || 0) + ' 期</i></div>' +
+      '</div></div>';
+  }
+
+  function fuRecentChip(r) {
+    let cls = 'is-pend';
+    let mark = '待';
+    if (r.settled) {
+      const sc = r.score == null ? 0 : r.score;
+      cls = sc === 3 ? 'is-hit' : sc === 0 ? 'is-miss' : 'is-part';
+      mark = sc + '/3';
+    }
+    const p = r.picks || {};
+    const title = r.issue + ' · ' + (p.oe || '—') + ' / ' + (p.bs || '—') + ' / ' + (p.dg || '—') +
+      (r.settled && r.actual ? ' → ' + r.actual : '');
+    return '<span class="fu-chip ' + cls + '" title="' + escHtml(title) + '"><i>' +
+      rhythmIssueShort(r.issue) + '</i>' + mark + '</span>';
+  }
+
+  function fuSrcPick(s) {
+    if (s.kind === 'combo') {
+      const cells = Array.isArray(s.cells) ? s.cells : String(s.pick || '').split('+');
+      return cells.filter(Boolean).map((c) => '<b>' + escHtml(c) + '</b>').join('');
+    }
+    return '<b>' + escHtml(s.pick || '—') + '</b>' + (s.watch ? '<span class="fu-watch">观望</span>' : '');
+  }
+
+  function fuSrcAgree(s) {
+    const ag = s.agree || {};
+    if (s.kind === 'oe' || s.kind === 'bs') {
+      const ok = !!ag[s.kind];
+      return '<span class="fu-agree ' + (ok ? 'is-ok' : 'is-bad') + '">' + (ok ? '✓ 同向' : '✗ 反向') + '</span>';
+    }
+    const n = Number(ag.dg) || 0;
+    return '<span class="fu-agree ' + (n >= 2 ? 'is-ok' : n === 1 ? 'is-mid' : 'is-bad') + '">' + n + ' / 2 格</span>';
+  }
+
+  function fuSourcesHtml(latest, groups) {
+    const srcs = (latest && latest.detail && latest.detail.sources) || [];
+    const byKey = {};
+    srcs.forEach((s) => { byKey[s.key] = s; });
+    const head = '<div class="fu-src-head"><span>来源</span><span>本期选择</span>' +
+      '<span>置信</span><span>权重</span><span>近 60 期</span><span>对齐</span></div>';
+    const rows = (groups || []).map((g) => {
+      const list = (g.sources || []).map((meta) => {
+        const s = byKey[meta.key] || {
+          key: meta.key, kind: meta.kind, pick: '', cells: null, p: null, weight: null, acc: null, n: 0, agree: null,
+        };
+        const conf = s.kind === 'combo' ? '两格' : (s.p == null ? '—' : (Math.round(s.p * 1000) / 10) + '%');
+        const accTxt = s.acc == null ? '—' : (s.acc + '%' + (s.n ? ' · ' + s.n : ''));
+        return '<div class="fu-src-row" data-src="' + meta.key + '">' +
+          '<div class="fu-src-name"><b>' + escHtml(meta.name) + '</b><span>' + escHtml(meta.sub || '') + '</span></div>' +
+          '<div class="fu-src-pick">' + fuSrcPick(s) + '</div>' +
+          '<div class="fu-src-conf">' + conf + '</div>' +
+          '<div class="fu-src-w">' + (s.weight == null ? '—' : '×' + s.weight) + '</div>' +
+          '<div class="fu-src-acc">' + accTxt + '</div>' +
+          '<div class="fu-src-ag">' + (s.agree ? fuSrcAgree(s) : '<span class="fu-agree">—</span>') + '</div>' +
+          '</div>';
+      }).join('');
+      return '<section class="fu-src-group"><div class="fu-src-group-head"><span>' +
+        escHtml(g.name) + '</span><i>' + (g.sources || []).length + ' 条口径</i></div>' + list + '</section>';
+    }).join('');
+    return head + rows;
+  }
+
+  function fuHistRow(r) {
+    const p = r.picks || {};
+    const actual = r.settled ? escHtml(r.actual || '—') : '<span class="rt-wait">待开奖</span>';
+    let res;
+    if (!r.settled) res = '<span class="rh-res is-pend">待复核</span>';
+    else if (r.score === 3) res = '<span class="rh-res is-hit">符合 3/3</span>';
+    else res = '<span class="rh-res is-miss">符合 ' + (r.score || 0) + '/3</span>';
+    const st = ['oe', 'bs', 'dg'].map((dim) => {
+      const s = r.streak && r.streak[dim];
+      if (!s || !s.dir || !s.len) return '';
+      return '<span class="sh-stk ' + (s.dir === 'hit' ? 'is-hit' : 'is-miss') + '">' +
+        FU_ST_DIM[dim] + ' ' + (s.dir === 'hit' ? '连中' : '连错') + s.len + '</span>';
+    }).join(' ');
+    return '<tr>' +
+      '<td><span class="rh-issue">' + escHtml(r.issue) + '</span></td>' +
+      '<td class="rh-c-time"><span class="rh-time">' + escHtml(r.at || '—') + '</span></td>' +
+      '<td><span class="fu-td-pick">' + escHtml(p.oe || '—') + '</span></td>' +
+      '<td><span class="fu-td-pick">' + escHtml(p.bs || '—') + '</span></td>' +
+      '<td><span class="fu-td-pair">' + escHtml(p.dg || '—') + '</span></td>' +
+      '<td class="rh-sum">' + (r.sum == null ? '—' : r.sum) + '</td>' +
+      '<td class="rh-c-act"><span class="rh-act">' + actual + '</span></td>' +
+      '<td>' + res + '</td>' +
+      '<td class="fu-c-stk">' + (st || '<span class="rt-wait">—</span>') + '</td>' +
+      '</tr>';
+  }
+
+  function renderFusionHistory() {
+    const h = state.fusion.history;
+    const table = $('#fuHistTable');
+    if (!table) return;
+    $('#fuHistCount').textContent = h.error
+      ? '加载失败'
+      : (h.total ? '已加载 ' + h.rows.length + ' / ' + h.total + ' 期' : '暂无记录');
+    $$('#fuHistTabs button').forEach((b) => b.classList.toggle('active', b.dataset.result === h.result));
+    const head = '<thead><tr><th>期号</th><th class="rh-c-time">记录时间</th>' +
+      '<th>单双</th><th>大小</th><th>双组</th><th>和值</th>' +
+      '<th class="rh-c-act">实际</th><th>符合</th><th class="fu-c-stk">连势</th></tr></thead>';
+    let body;
+    if (h.loading && !h.rows.length) {
+      body = '<tbody><tr><td colspan="9" class="t-empty">正在读取融合记录…</td></tr></tbody>';
+    } else if (h.error) {
+      body = '<tbody><tr><td colspan="9" class="t-empty">加载失败：' + escHtml(h.error) + '</td></tr></tbody>';
+    } else if (!h.rows.length) {
+      body = '<tbody><tr><td colspan="9" class="t-empty">暂无融合记录，本期候选入账后自动累积</td></tr></tbody>';
+    } else {
+      body = '<tbody>' + h.rows.map(fuHistRow).join('') + '</tbody>';
+    }
+    table.innerHTML = head + body;
+    const more = $('#fuHistMore');
+    const done = h.rows.length >= h.total;
+    more.disabled = h.loading || done;
+    more.textContent = done ? '已全部加载' : (h.loading ? '加载中…' : '加载更多');
+    const clearBtn = $('#fuHistClear');
+    if (clearBtn) {
+      clearBtn.hidden = !(state.user && state.user.role === 'admin');
+      clearBtn.disabled = h.loading || h.clearing || !h.total;
+      clearBtn.classList.toggle('is-armed', !!h.armed);
+      clearBtn.textContent = h.clearing ? '清空中…' : (h.armed ? '再点确认' : '清空记录');
+    }
+  }
+
+  async function loadFusionHistory(reset) {
+    const h = state.fusion.history;
+    if (h.loading) return;
+    if (reset) {
+      h.page = 0;
+      h.total = 0;
+      h.rows = [];
+    }
+    h.error = '';
+    h.loading = true;
+    renderFusionHistory();
+    try {
+      const q = { action: 'shadow/fusion/history', page: h.page + 1, limit: 20 };
+      if (h.result && h.result !== 'all') q.result = h.result;
+      const d = await api(q);
+      h.page = d.page || (h.page + 1);
+      h.total = d.total || 0;
+      h.rows = reset ? (d.rows || []) : h.rows.concat(d.rows || []);
+    } catch (e) {
+      h.error = e.message;
+    } finally {
+      h.loading = false;
+      renderFusionHistory();
+    }
+  }
+
+  function setFusionHistory(open) {
+    const f = state.fusion;
+    const h = f.history;
+    h.open = !!open;
+    if (!open) {
+      h.armed = false;
+      if (h.clearTimer) { clearTimeout(h.clearTimer); h.clearTimer = null; }
+    }
+    const body = $('#fuBody');
+    if (body) body.scrollTop = 0;
+    renderFusion();
+    if (open) loadFusionHistory(true);
+  }
+
+  /** 管理员清空融合账本；两次点击确认，避免误触 */
+  async function clearFusionHistory() {
+    const h = state.fusion.history;
+    if (!state.user || state.user.role !== 'admin' || h.loading || h.clearing) return;
+    if (!h.armed) {
+      h.armed = true;
+      renderFusionHistory();
+      if (h.clearTimer) clearTimeout(h.clearTimer);
+      h.clearTimer = setTimeout(() => {
+        h.armed = false;
+        h.clearTimer = null;
+        renderFusionHistory();
+      }, 4000);
+      toast('再次点击「再点确认」清空融合账本');
+      return;
+    }
+    if (h.clearTimer) { clearTimeout(h.clearTimer); h.clearTimer = null; }
+    h.armed = false;
+    h.clearing = true;
+    renderFusionHistory();
+    try {
+      const res = await fetch('/api/admin/shadow/fusion/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'CLEAR' }),
+      });
+      let d = null;
+      try { d = await res.json(); } catch (e) { /* ignore */ }
+      if (!res.ok || !d || d.ok === false) {
+        throw new Error((d && d.msg) || ('HTTP ' + res.status));
+      }
+      h.page = 0;
+      h.total = 0;
+      h.rows = [];
+      toast('已清空融合账本 ' + (d.cleared || 0) + ' 条记录，本期会继续自动入账');
+      await loadFusion(true);
+    } catch (e) {
+      toast('清空失败：' + e.message, 'error');
+    } finally {
+      h.clearing = false;
+      loadFusionHistory(true);
+    }
+  }
+
+  function renderFusion() {
+    const f = state.fusion;
+    const d = f.data;
+    const hist = !!f.history.open;
+    const setHidden = (sel, val) => { const el = $(sel); if (el) el.hidden = val; };
+    setHidden('#fuHistory', !hist);
+    ['#fuVerdict', '#fuKpis', '#fuRecent', '#fuSources', '#fuNote', '.fu-bar'].forEach((sel) => setHidden(sel, hist));
+    if (hist) {
+      renderFusionHistory();
+      return;
+    }
+    if (!d) return;
+    $('#fuTarget').textContent = d.targetIssue || '——';
+    $('#fuUpdated').textContent = d.updated ? '更新 ' + d.updated : '—';
+    const latest = d.latest;
+    $('#fuVerdict').innerHTML = latest
+      ? ['oe', 'bs', 'dg'].map((dim) => fuCardHtml(dim, latest)).join('')
+      : '<div class="fu-empty">本期融合候选入账后显示</div>';
+    $('#fuKpis').innerHTML = ['oe', 'bs', 'dg'].map((dim) =>
+      (d.summary && d.summary[dim]) ? fuKpiHtml(d.summary[dim]) : '').join('');
+    $('#fuRecent').innerHTML = (d.recent || []).length
+      ? d.recent.map(fuRecentChip).join('')
+      : '<span class="rt-wait">暂无融合记录，本期候选入账后累积</span>';
+    $('#fuSources').innerHTML = fuSourcesHtml(latest, d.groups);
+    $('#fuNote').textContent = d.method
+      ? '方法：' + d.method.label + '（' + d.method.weight + '）。' + d.method.desc + ' 回测：' + d.method.backtest
+      : '';
+  }
+
+  async function loadFusion(silent) {
+    const f = state.fusion;
+    if (f.loading) return;
+    f.loading = true;
+    if (!silent || !f.data) {
+      $('#fuVerdict').innerHTML = '<div class="fu-empty">正在融合 9 条影子赛道与上游三轨…</div>';
+      $('#fuKpis').innerHTML = '';
+      $('#fuRecent').innerHTML = '<span class="rt-wait">融合中…</span>';
+      $('#fuSources').innerHTML = '';
+      $('#fuNote').textContent = '正在汇总近 60 期命中率加权后的四格分布…';
+    }
+    try {
+      f.data = await api({ action: 'shadow/fusion' });
+      renderFusion();
+    } catch (e) {
+      $('#fuVerdict').innerHTML = '<div class="fu-empty">加载失败：' + escHtml(e.message) + '</div>';
+      $('#fuNote').textContent = '';
+    } finally {
+      f.loading = false;
+    }
+  }
+
+  function openFusionModal() {
+    const m = $('#fusionModal');
+    if (!m) return;
+    const f = state.fusion;
+    f.history = { open: false, result: 'all', page: 0, total: 0, rows: [], loading: false, error: '', clearing: false, armed: false, clearTimer: null };
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-modal-open');
+    requestAnimationFrame(() => m.classList.add('show'));
+    setTimeout(() => m.classList.add('show'), 40);
+    renderFusion();
+    loadFusion();
+    if (f.timer) clearInterval(f.timer);
+    f.timer = setInterval(() => { if (!m.hidden && !f.history.open) loadFusion(true); }, 30000);
+  }
+
+  function closeFusionModal() {
+    const m = $('#fusionModal');
+    if (!m) return;
+    m.classList.remove('show');
+    m.setAttribute('aria-hidden', 'true');
+    const f = state.fusion;
+    if (f.timer) { clearInterval(f.timer); f.timer = null; }
+    const rh = $('#rhythmModal');
+    if (!rh || rh.hidden) document.body.classList.remove('is-modal-open');
+    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
+  }
+
   function resetRhythmScroll() {
     const b = $('#rhythmBody');
     if (b) b.scrollTop = 0;
@@ -3550,82 +4056,116 @@
     return String(pick).split('+').map(escHtml).join('<span class="sl-plus">+</span>');
   }
 
-  function simGauge(profit, tp, sl) {
-    if (!tp && !sl) return '<div class="sim-gauge is-off"><span>止损止盈未启用</span></div>';
-    const total = (tp || 0) + (sl || 0);
-    const zero = total ? (sl || 0) / total * 100 : 50;
-    let left = zero;
-    let width = 0;
-    let cls = '';
-    if (profit >= 0 && tp > 0) {
-      width = Math.min(profit / tp, 1) * (100 - zero);
-      left = zero;
-      cls = 'is-up';
-    } else if (profit < 0 && sl > 0) {
-      width = Math.min(-profit / sl, 1) * zero;
-      left = zero - width;
-      cls = 'is-down';
+  const SIM_MKT = { oe: '单双', bs: '大小', dg: '双组' };
+
+  /** 赔率展示：双组待结算显示两格赔率；旧回本注单显示「回本」；双组 13/14 已结算显示单边回本/双失；双组未中显示 — */
+  function simOddsText(p) {
+    if (!p) return '';
+    if (p.push) return '回本';
+    if (p.market === 'dg' && p.status === 'pending') {
+      const co = p.cellOdds || {};
+      const vals = (p.cells || []).map((x) => co[x]).filter((v) => v != null);
+      return vals.length ? '@' + vals.map((v) => Number(v).toFixed(1)).join('/') : '';
     }
-    return '<div class="sim-gauge" title="左端止损 / 右端止盈">' +
-      '<span class="sg-zero" style="left:' + zero.toFixed(1) + '%"></span>' +
-      (width > 0 ? '<span class="sg-fill ' + cls + '" style="left:' + left.toFixed(1) + '%;width:' + width.toFixed(1) + '%"></span>' : '') +
-      '<span class="sg-tick sg-sl"></span><span class="sg-tick sg-tp"></span>' +
-    '</div>';
+    if (p.market === 'dg' && p.status === 'settled' && (p.sum === 13 || p.sum === 14)) {
+      const actualCell = p.sum === 13 ? '小单' : '大双';
+      const side = (p.cells || []).indexOf(actualCell) >= 0;
+      return side ? '单边回本·扣半' : '13/14 双失';
+    }
+    const o = Number(p.odds);
+    if (!(o > 0)) return p.status === 'pending' ? '' : '—';
+    return '@' + o.toFixed(2);
   }
 
-  function simLaneHtml(l, c) {
-    const s = l.session;
-    const p = l.pending;
-    const profit = s ? Number(s.profit) || 0 : 0;
+  /** 监测卡：勾选框 + 阶段徽标 + 触发进度 + 最近 8 期轨迹 + 停止按钮 */
+  function simMonCardHtml(m, checkedIds) {
+    const betting = m.phase === 'bet';
+    const checked = (checkedIds || []).indexOf(m.id) >= 0;
+    const profit = Number(m.profit) || 0;
     const cls = profit > 0 ? 'is-up' : profit < 0 ? 'is-down' : '';
-    const modeTxt = c.modeName + (c.stakeMode === 'loss'
-      ? ' · 连错 ' + l.lossStreak + ' ×' + (Math.round(Number(l.nextMult) * 100) / 100)
-      : '');
-    return '<article class="sim-lane">' +
-      '<div class="sl-head">' +
-        '<div class="sl-title"><b>' + escHtml(l.sourceName) + '</b><span class="sl-dim">' + escHtml(l.marketName) + '</span></div>' +
-        '<span class="sl-seq">' + (s ? ('第 ' + s.seq + ' 轮') : '待开赛') + '</span>' +
+    const p = m.pending;
+    const trig = Math.max(1, Number(m.triggerN) || 1);
+    const miss = Math.min(Number(m.missStreak) || 0, trig);
+    const dotsN = Math.min(trig, 12);
+    let progress;
+    if (betting) {
+      progress = '<span class="sm-prog is-bet">真注中 · 连错 ' + (m.betLossStreak || 0) +
+        (m.stakeMode === 'loss' ? ' ×' + (Math.round(Number(m.nextMult) * 100) / 100) : '') + '</span>';
+    } else {
+      let dots = '';
+      for (let i = 0; i < dotsN; i++) dots += '<i class="sm-dot' + (i < miss ? ' on' : '') + '"></i>';
+      progress = '<span class="sm-prog">' + dots + '<em>连错 ' + miss + '/' + trig + '</em></span>';
+    }
+    const trail = (m.trail || []).map((b) => {
+      let k = 'q';
+      let t = '待结算';
+      if (b.status === 'settled') {
+        if (Number(b.stake) === 0) { k = b.hit ? 'wh' : 'wm'; t = b.hit ? '观察·中' : '观察·错'; }
+        else if (b.push) { k = 'p'; t = '回本'; }
+        else if (b.market === 'dg' && (b.sum === 13 || b.sum === 14)) {
+          const cell = b.sum === 13 ? '小单' : '大双';
+          const side = (b.cells || []).indexOf(cell) >= 0;
+          k = 'm'; t = side ? '未中·单边回本' : '未中·双失';
+        }
+        else if (b.hit) { k = 'h'; t = '命中'; }
+        else { k = 'm'; t = '未中'; }
+      }
+      return '<i class="sm-trail ' + k + '" title="#' + escHtml(b.issue) + ' ' + t + '"></i>';
+    }).join('');
+    const stakeTxt = p ? (Number(p.stake) > 0 ? fmtInt(p.stake) + ' 分' : '观察 0 分') : '—';
+    const srcTxt = p && p.srcPick && p.srcPick !== p.pick ? '<span class="sm-src">源 ' + escHtml(p.srcPick) + '</span>' : '';
+    const rec = m.rounds + ' 注 · ' + m.wins + ' 中 ' + m.losses + ' 错' + (m.pushes ? ' ' + m.pushes + ' 回' : '');
+    return '<article class="sm-card' + (betting ? ' is-bet' : '') + (checked ? ' is-checked' : '') + '">' +
+      '<div class="sm-head">' +
+        '<div class="sm-head-l">' +
+          '<label class="sm-check" title="选择此监测"><input type="checkbox" data-mon-check="' + m.id + '"' + (checked ? ' checked' : '') + '></label>' +
+          '<div class="sl-title"><b>' + escHtml(m.label || m.laneName) + '</b><span class="sl-dim">' + escHtml(m.marketName || SIM_MKT[m.market] || '') + '</span></div>' +
+        '</div>' +
+        '<span class="sm-phase' + (betting ? ' is-bet' : '') + '">' + escHtml(m.phaseName || (betting ? '下注中' : '监测中')) + '</span>' +
       '</div>' +
+      '<div class="sm-progress">' + progress + '</div>' +
       '<div class="sl-balance">' +
-        '<b>' + fmtInt(s ? s.balance : c.startPoints) + '</b>' +
-        '<span class="sl-profit ' + cls + '">' + (s ? simSigned(s.profit) : '—') + '</span>' +
+        '<b>' + fmtInt(m.balance) + '</b>' +
+        '<span class="sl-profit ' + cls + '">' + simSigned(profit) + '</span>' +
       '</div>' +
       '<div class="sl-bet">' +
-        '<span class="sl-pick' + (l.market === 'dg' ? ' is-pair' : '') + '">' + simPickHtml(p && p.pick, l.market === 'dg') + '</span>' +
-        '<span class="sl-stake">' + (p ? fmtInt(p.stake) + ' 分' : '—') + '</span>' +
-        '<span class="sl-odds">' + (p ? '@' + Number(p.odds).toFixed(2) : '') + '</span>' +
+        '<span class="sl-pick' + (m.market === 'dg' ? ' is-pair' : '') + '">' + simPickHtml(p && p.pick, m.market === 'dg') + '</span>' +
+        '<span class="sl-stake">' + stakeTxt + '</span>' +
+        '<span class="sl-odds">' + simOddsText(p) + '</span>' +
+        srcTxt +
       '</div>' +
-      simGauge(profit, c.takeProfit, c.stopLoss) +
-      '<div class="sl-bars">' +
-        '<span>止损 ' + (c.stopLoss ? '-' + fmtInt(c.stopLoss) : '关闭') + '</span>' +
-        '<span>止盈 ' + (c.takeProfit ? '+' + fmtInt(c.takeProfit) : '关闭') + '</span>' +
-      '</div>' +
+      (trail ? '<div class="sm-trail-row" title="最近 8 期轨迹">' + trail + '</div>' : '') +
       '<div class="sl-foot">' +
-        '<span>' + (s ? (s.rounds + ' 注 · ' + s.wins + ' 中 ' + s.losses + ' 错') : '尚无结算') + '</span>' +
-        '<span>' + modeTxt + '</span>' +
+        '<span>' + rec + '</span>' +
+        '<span>' + escHtml(m.directionName || '跟投') + ' · ' + escHtml(m.modeName || '连错加倍') + '</span>' +
       '</div>' +
-      '<div class="sl-foot sl-foot-sub">' +
-        '<span>峰值 ' + (s ? simSigned(s.peakProfit) : '—') + '</span>' +
-        '<span>回撤 ' + (s && s.maxDrawdown ? '-' + fmtInt(s.maxDrawdown) : '0') + '</span>' +
-        '<span>' + (p ? ('#' + p.issue) : '待落注') + '</span>' +
+      '<div class="sm-foot">' +
+        '<span class="sl-seq">' + (p ? ('#' + p.issue) : '待落注') + ' · 第 ' + m.seq + ' 轮</span>' +
+        '<span class="sm-foot-acts">' +
+          '<button type="button" class="sm-bets" data-mon-bets="' + escHtml(m.lane) + '" data-mon-label="' + escHtml(m.label || m.laneName) + '">记录</button>' +
+          '<button type="button" class="sm-stop" data-mon-stop="' + m.id + '">停止</button>' +
+        '</span>' +
       '</div>' +
     '</article>';
   }
 
-  function renderSimKpis(d) {
-    const t = d.totals || {};
-    const cum = t.cum || {};
-    const cls = (v) => (v > 0 ? 'is-up' : v < 0 ? 'is-down' : '');
-    $('#simKpis').innerHTML =
-      '<div class="sim-kpi"><span>总权益</span><b>' + fmtInt(t.balance) + '</b><i>初始 ' + fmtInt(t.start) + '</i></div>' +
-      '<div class="sim-kpi"><span>当前轮盈亏</span><b class="' + cls(t.profit) + '">' + simSigned(t.profit) + '</b><i>按已结算注单</i></div>' +
-      '<div class="sim-kpi"><span>本轮峰值</span><b class="' + cls(t.peakProfit) + '">' + simSigned(t.peakProfit) + '</b><i>权益曲线最高点</i></div>' +
-      '<div class="sim-kpi"><span>累计会话</span><b>' + fmtInt(cum.sessions) + '</b><i>进行中 ' + fmtInt(cum.activeSessions) + ' 轮</i></div>' +
-      '<div class="sim-kpi"><span>累计投注</span><b>' + fmtInt(cum.settled) + ' 注</b><i>命中率 ' + (cum.hitRate == null ? '—' : cum.hitRate + '%') + '</i></div>' +
-      '<div class="sim-kpi"><span>待结算</span><b>' + fmtInt(t.pending) + ' 注</b><i>开奖后自动复核</i></div>';
-  }
-
-  function simBetResult(hit) {
+  function simBetResult(r) {
+    const stake = Number(r && r.stake);
+    const hit = r && r.hit;
+    if (stake === 0) {
+      if (hit === true) return '<span class="sim-res is-watch">观察·中</span>';
+      if (hit === false) return '<span class="sim-res is-watch">观察·错</span>';
+      return '<span class="sim-res is-pend">观察中</span>';
+    }
+    if (r && r.status === 'pending') return '<span class="sim-res is-pend">待结算</span>';
+    if (r && r.push) return '<span class="sim-res is-push">回本</span>';
+    if (r && r.market === 'dg' && (r.sum === 13 || r.sum === 14)) {
+      const actualCell = r.sum === 13 ? '小单' : '大双';
+      const side = (r.cells || []).indexOf(actualCell) >= 0;
+      return side
+        ? '<span class="sim-res is-miss">未中 · 单边回本</span>'
+        : '<span class="sim-res is-miss">未中</span>';
+    }
     if (hit === true) return '<span class="sim-res is-hit">命中</span>';
     if (hit === false) return '<span class="sim-res is-miss">未中</span>';
     return '<span class="sim-res is-pend">待结算</span>';
@@ -3646,12 +4186,46 @@
         '<td class="sim-c-lane">' + escHtml(r.laneName) + '</td>' +
         '<td><span class="sl-pick' + (r.market === 'dg' ? ' is-pair' : ' is-one') + '">' + simPickHtml(r.pick, r.market === 'dg') + '</span></td>' +
         '<td>' + fmtInt(r.stake) + '</td>' +
-        '<td>' + Number(r.odds).toFixed(2) + '</td>' +
-        '<td>' + simBetResult(r.hit) + '</td>' +
+        '<td>' + simOddsText(r) + '</td>' +
+        '<td>' + simBetResult(r) + '</td>' +
         '<td class="' + cls + '">' + simSigned(r.profit) + '</td>' +
         '<td>' + (r.balanceAfter == null ? '—' : fmtInt(r.balanceAfter)) + '</td>' +
       '</tr>';
     }).join('');
+  }
+
+  /** 本期投注分布条：单双 / 大小按方向金额，双组半注计两格；无注额时显示空条 */
+  function simStakeStripHtml(dist) {
+    if (!dist) return '';
+    const byPick = dist.byPick || {};
+    const byMarket = dist.byMarket || {};
+    const row = (label, aKey, bKey, aCls, bCls) => {
+      const a = Number(byPick[aKey]) || 0;
+      const b = Number(byPick[bKey]) || 0;
+      const sum = a + b;
+      const pa = sum ? Math.round((a / sum) * 100) : 50;
+      const pb = 100 - pa;
+      return '<div class="ss-row">' +
+        '<span class="ss-lab">' + label + '</span>' +
+        '<div class="ss-bar">' +
+          (sum === 0
+            ? '<i class="ss-zero"></i>'
+            : ((a > 0 ? '<i class="ss-seg ' + aCls + '" style="width:' + pa + '%"></i>' : '') +
+               (b > 0 ? '<i class="ss-seg ' + bCls + '" style="width:' + pb + '%"></i>' : ''))) +
+        '</div>' +
+        '<span class="ss-val"><b class="' + aCls + '">' + aKey + ' ' + fmtInt(a) + '</b><b class="' + bCls + '">' + bKey + ' ' + fmtInt(b) + '</b></span>' +
+      '</div>';
+    };
+    let html = '<span class="ss-tag">本期投注 <b>#' + escHtml(dist.issue || '——') + '</b></span>' +
+      row('单双', '单', '双', 'ss-oe', 'ss-oe2') +
+      row('大小', '大', '小', 'ss-bs', 'ss-bs2');
+    if (Number(byMarket.dg) > 0) {
+      html += '<div class="ss-row"><span class="ss-lab">双组</span>' +
+        '<div class="ss-bar"><i class="ss-seg ss-g" style="width:100%"></i></div>' +
+        '<span class="ss-val"><b class="ss-g">两格各半 · ' + fmtInt(Number(byMarket.dg)) + ' 分</b></span></div>';
+    }
+    html += '<span class="ss-total">共 <b>' + fmtInt(Number(dist.total) || 0) + '</b> 分 · ' + (Number(dist.bets) || 0) + ' 注</span>';
+    return html;
   }
 
   function renderSim(d) {
@@ -3663,17 +4237,56 @@
     $('#simIssue').textContent = d.targetIssue || '——';
     const st = $('#simStatus');
     if (st) {
-      const has = (d.lanes || []).length > 0;
+      const has = (d.monitors || []).length > 0;
       st.className = 'fp-status ' + (has ? 'is-ok' : 'is-lag');
       st.innerHTML = '<i class="dot"></i><span></span>';
-      st.lastElementChild.textContent = has ? ('运行中 · ' + d.lanes.length + ' 赛道') : '后台尚未启用赛道';
+      st.lastElementChild.textContent = has ? ('运行中 · 监测 ' + d.monitors.length + ' 路') : '尚未创建算法监测';
     }
-    renderSimKpis(d);
-    const lanes = $('#simLanes');
-    if (lanes) {
-      lanes.innerHTML = (d.lanes || []).length
-        ? d.lanes.map((l) => simLaneHtml(l, d.config)).join('')
-        : '<div class="sim-empty">后台「模拟投注」中尚未勾选参与赛道。</div>';
+    // 算法监测区
+    const mons = d.monitors || [];
+    const monBox = $('#simMonitors');
+    if (monBox) {
+      monBox.hidden = !mons.length;
+      if (mons.length) {
+        // 勾选状态与当前监测对齐（已停止/续轮的 id 自动剔除）
+        state.sim.checked = (state.sim.checked || []).filter((id) => mons.some((m) => m.id === id));
+        const grid = $('#simMonGrid');
+        if (grid) grid.innerHTML = mons.map((m) => simMonCardHtml(m, state.sim.checked)).join('');
+        const tm = (d.totals && d.totals.monitor) || {};
+        const note = $('#simMonNote');
+        if (note) {
+          const prof = Number(tm.profit) || 0;
+          note.innerHTML =
+            '<i class="mon-chip">' + mons.length + ' 路</i>' +
+            '<i class="mon-chip' + (tm.betting ? ' is-hot' : '') + '">下注中 ' + (tm.betting || 0) + '</i>' +
+            '<i class="mon-chip ' + (prof > 0 ? 'is-up' : prof < 0 ? 'is-down' : '') + '">盈亏 ' + simSigned(prof) + '</i>';
+        }
+        // 本期投注分布条（每期大小/单双各下注金额）
+        const strip = $('#simStakeStrip');
+        if (strip) {
+          strip.hidden = false;
+          strip.innerHTML = simStakeStripHtml(d.totals && d.totals.pendingStake);
+        }
+        // 批量选择 / 停止栏
+        const bar = $('#simBatchBar');
+        if (bar) {
+          bar.hidden = false;
+          const allSel = $('#simCheckAll');
+          if (allSel) allSel.checked = state.sim.checked.length > 0 && state.sim.checked.length === mons.length;
+          const cnt = $('#simBatchCount');
+          if (cnt) cnt.textContent = '已选 ' + state.sim.checked.length + ' / ' + mons.length + ' 路';
+          const stopBtn = $('#simBatchStop');
+          if (stopBtn) stopBtn.disabled = !state.sim.checked.length;
+        }
+      } else {
+        state.sim.checked = [];
+        const grid = $('#simMonGrid');
+        if (grid) grid.innerHTML = '';
+        const strip = $('#simStakeStrip');
+        if (strip) strip.hidden = true;
+        const bar = $('#simBatchBar');
+        if (bar) bar.hidden = true;
+      }
     }
     renderSimRecent(d);
     const note = $('#simRecentNote');
@@ -3689,7 +4302,7 @@
 
   async function loadSim(silent) {
     const s = state.sim;
-    if (s.loading) return;
+    if (s.loading) { s.again = true; return; }
     s.loading = true;
     try {
       const d = await api({ action: 'sim' });
@@ -3706,24 +4319,31 @@
       }
     } finally {
       s.loading = false;
+      if (s.again) {
+        s.again = false;
+        loadSim(silent);
+      }
     }
   }
 
   /* ---- 模拟投注历史弹框 ---- */
   function simHistHead(tab) {
     if (tab === 'bets') {
-      return '<thead><tr><th>期号</th><th>时间</th><th>赛道</th><th>投注</th><th>积分</th><th>赔率</th>' +
+      return '<thead><tr><th>期号</th><th>时间</th><th>赛道</th><th>阶段</th><th>投注</th><th>积分</th><th>赔率</th>' +
         '<th>开奖</th><th>实际</th><th>结果</th><th>盈亏</th><th>余额</th></tr></thead>';
     }
     return '<thead><tr><th>轮次</th><th>赛道</th><th>开始</th><th>结束</th><th>积分起→止</th><th>盈亏</th>' +
-      '<th>峰值</th><th>回撤</th><th>注数</th><th>结束原因</th></tr></thead>';
+      '<th>峰值</th><th>回撤</th><th>注数</th><th>结束原因</th><th>操作</th></tr></thead>';
   }
 
   function simHistSessionRow(r) {
     const cls = r.profit > 0 ? 'is-up' : r.profit < 0 ? 'is-down' : '';
     const end = r.status === 'active'
-      ? '<span class="sim-res is-run">进行中</span>'
+      ? (r.kind === 'monitor'
+        ? '<span class="sim-res ' + (r.phase === 'bet' ? 'is-run' : 'is-watch') + '">' + escHtml(r.phaseName || '监测中') + '</span>'
+        : '<span class="sim-res is-run">进行中</span>')
       : '<span class="sim-res is-end">' + escHtml(r.endName || '已结束') + '</span>';
+    const sessName = r.laneName + (r.seq ? ' 第 ' + r.seq + ' 轮' : '');
     return '<tr>' +
       '<td class="sim-c-issue">第 ' + r.seq + ' 轮</td>' +
       '<td class="sim-c-lane">' + escHtml(r.laneName) + '</td>' +
@@ -3733,23 +4353,29 @@
       '<td class="' + cls + '">' + simSigned(r.profit) + '</td>' +
       '<td class="' + cls + '">' + simSigned(r.peakProfit) + '</td>' +
       '<td>' + (r.maxDrawdown ? '-' + fmtInt(r.maxDrawdown) : '0') + '</td>' +
-      '<td>' + r.rounds + ' 注 <i class="sim-dim">(' + r.wins + ' 中)</i></td>' +
+      '<td>' + r.rounds + ' 注 <i class="sim-dim">(' + r.wins + ' 中' + (r.pushes ? ' ' + r.pushes + ' 回' : '') + ')</i></td>' +
       '<td>' + end + '</td>' +
+      '<td><button type="button" class="sim-sess-link" data-id="' + r.id + '" data-name="' + escHtml(sessName) + '" data-seq="' + r.seq + '">明细</button></td>' +
     '</tr>';
   }
 
   function simHistBetRow(r) {
     const cls = r.profit > 0 ? 'is-up' : r.profit < 0 ? 'is-down' : '';
+    const phase = Number(r.stake) === 0
+      ? '<span class="sim-dim">观察</span>'
+      : (r.phase === 'monitor' ? '<span class="sim-dim">监测</span>' : '真注');
+    const src = r.srcPick && r.srcPick !== r.pick ? '<i class="sim-dim"> 源 ' + escHtml(r.srcPick) + '</i>' : '';
     return '<tr>' +
       '<td class="sim-c-issue">' + escHtml(r.issue) + '</td>' +
       '<td>' + escHtml(r.at || '—') + '</td>' +
       '<td class="sim-c-lane">' + escHtml(r.laneName) + '</td>' +
-      '<td><span class="sl-pick' + (r.market === 'dg' ? ' is-pair' : ' is-one') + '">' + simPickHtml(r.pick, r.market === 'dg') + '</span></td>' +
+      '<td>' + phase + '</td>' +
+      '<td><span class="sl-pick' + (r.market === 'dg' ? ' is-pair' : ' is-one') + '">' + simPickHtml(r.pick, r.market === 'dg') + '</span>' + src + '</td>' +
       '<td>' + fmtInt(r.stake) + '</td>' +
-      '<td>' + Number(r.odds).toFixed(2) + '</td>' +
+      '<td>' + simOddsText(r) + '</td>' +
       '<td>' + (r.sum == null ? '—' : r.sum) + '</td>' +
       '<td>' + escHtml(r.actual || '—') + '</td>' +
-      '<td>' + simBetResult(r.hit) + '</td>' +
+      '<td>' + simBetResult(r) + '</td>' +
       '<td class="' + cls + '">' + (r.profit == null ? '—' : simSigned(r.profit)) + '</td>' +
       '<td>' + (r.balanceAfter == null ? '—' : fmtInt(r.balanceAfter)) + '</td>' +
     '</tr>';
@@ -3761,10 +4387,41 @@
     if (!table) return;
     $$('#simTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === h.tab));
     const isBets = h.tab === 'bets';
-    const cols = isBets ? 11 : 10;
+    const cols = isBets ? 12 : 11;
+    const kindSel = $('#simKindSel');
+    if (kindSel && kindSel.value !== h.kind) kindSel.value = h.kind;
+    const laneSel = $('#simLaneSel');
+    if (laneSel) {
+      if (h.lane.indexOf('mon_') === 0 && !Array.prototype.some.call(laneSel.options, (o) => o.value === h.lane)) {
+        laneSel.insertAdjacentHTML('beforeend', '<option value="' + escHtml(h.lane) + '">' + escHtml(h.laneLabel ? '监测 · ' + h.laneLabel : '监测赛道') + '</option>');
+      }
+      if (laneSel.value !== h.lane) laneSel.value = h.lane;
+    }
+    const resSel = $('#simResultSel');
+    if (resSel) {
+      resSel.disabled = !isBets;
+      if (resSel.value !== h.result) resSel.value = h.result;
+    }
+    const statusSel = $('#simStatusSel');
+    if (statusSel) {
+      statusSel.disabled = isBets;
+      if (statusSel.value !== h.status) statusSel.value = h.status;
+    }
+    const chip = $('#simSessChip');
+    if (chip) {
+      const on = isBets && h.session > 0;
+      chip.hidden = !on;
+      if (on) $('#simSessChipLabel').textContent = h.sessionName + ' 的注单';
+    }
     $('#simHistoryNote').textContent = isBets
-      ? '投注明细按结算倒序（待结算置顶）：注额、赔率、开奖与盈亏均按本站开奖复核，不做事后补录。'
-      : '会话记录：每轮独立积分，触发止盈 / 止损 / 轮数上限后结束，并按配置自动开启下一轮。';
+      ? '投注明细按结算倒序（待结算置顶）：观察 = 监测期 0 注额记录；双组和值 13/14 = 中的单边退还半注、未中单边扣半注（双边未中扣全注）；单双/大小 13/14 命中按 1.6 赔付；回本筛选 = 历史全额退还注单。不做事后补录。'
+      : '会话记录：同一赛道每轮会话一行（含已结束轮），同名多行是不同轮次；点行尾「明细」直接看该会话的注单。';
+    const simTitle = $('#simTitle');
+    if (simTitle) {
+      simTitle.textContent = isBets && h.lane.indexOf('mon_') === 0
+        ? (h.laneLabel ? '监测 · ' + h.laneLabel : '算法监测') + ' · 下注记录'
+        : (isBets && h.kind === 'monitor') ? '算法监测 · 下注记录' : '模拟投注记录';
+    }
     $('#simHistCount').textContent = h.error
       ? '加载失败'
       : (h.total ? '已加载 ' + h.rows.length + ' / ' + h.total + ' 条' : '暂无记录');
@@ -3794,8 +4451,13 @@
     h.loading = true;
     renderSimHistory();
     try {
-      const action = h.tab === 'bets' ? 'sim/history' : 'sim/sessions';
-      const d = await api({ action, lane: h.lane, page: h.page + 1, limit: 20 });
+      const isBets = h.tab === 'bets';
+      const action = isBets ? 'sim/history' : 'sim/sessions';
+      const params = { action, lane: h.lane, kind: h.kind, page: h.page + 1, limit: 20 };
+      if (isBets) params.result = h.result;
+      if (isBets && h.session > 0) params.session = h.session;
+      if (!isBets) params.status = h.status;
+      const d = await api(params);
       h.page = d.page || (h.page + 1);
       h.total = d.total || 0;
       h.rows = reset ? (d.rows || []) : h.rows.concat(d.rows || []);
@@ -3807,11 +4469,18 @@
     }
   }
 
-  function openSimHistory(tab) {
+  function openSimHistory(tab, preset) {
     const m = $('#simModal');
     if (!m) return;
     const h = state.sim.history;
     if (tab) h.tab = tab;
+    if (preset) {
+      if (preset.kind !== undefined) h.kind = preset.kind;
+      if (preset.lane !== undefined) h.lane = preset.lane;
+      if (preset.laneLabel !== undefined) h.laneLabel = preset.laneLabel;
+      if (preset.result !== undefined) h.result = preset.result;
+      if (preset.session !== undefined) { h.session = preset.session; h.sessionName = ''; h.sessionSeq = 0; }
+    }
     h.page = 0; h.total = 0; h.rows = []; h.error = '';
     m.hidden = false;
     m.setAttribute('aria-hidden', 'false');
@@ -3830,6 +4499,218 @@
     document.body.classList.remove('is-modal-open');
     state.sim.history.open = false;
     setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
+  }
+
+  /* ---- 新建算法监测弹框 ---- */
+  function findCatalogItem(cat, key) {
+    if (!cat || !cat.groups) return null;
+    for (const g of cat.groups) {
+      const it = (g.items || []).find((x) => x.key === key);
+      if (it) return it;
+    }
+    return null;
+  }
+
+  /** 搜索过滤后的目录项（全选/清空与渲染共用同一口径） */
+  function monFilteredItems(cat, q) {
+    const out = [];
+    if (!cat || !cat.groups) return out;
+    cat.groups.forEach((g) => {
+      (g.items || []).forEach((it) => {
+        if (!q ||
+          String(it.label).toLowerCase().indexOf(q) >= 0 ||
+          String(it.sub || '').toLowerCase().indexOf(q) >= 0 ||
+          String(it.key).toLowerCase().indexOf(q) >= 0) out.push(it);
+      });
+    });
+    return out;
+  }
+
+  function renderMonGroups() {
+    const box = $('#simMonGroups');
+    if (!box) return;
+    const mon = state.sim.mon;
+    if (mon.loading && !mon.catalog) {
+      box.innerHTML = '<div class="sim-empty">正在读取算法目录…</div>';
+      return;
+    }
+    if (mon.error && !mon.catalog) {
+      box.innerHTML = '<div class="sim-empty">目录加载失败：' + escHtml(mon.error) + '</div>';
+      return;
+    }
+    const cat = mon.catalog;
+    if (!cat || !cat.groups || !cat.groups.length) {
+      box.innerHTML = '<div class="sim-empty">算法目录为空</div>';
+      return;
+    }
+    const q = mon.q.trim().toLowerCase();
+    let html = '';
+    let shown = 0;
+    cat.groups.forEach((g) => {
+      const items = (g.items || []).filter((it) => !q ||
+        String(it.label).toLowerCase().indexOf(q) >= 0 ||
+        String(it.sub || '').toLowerCase().indexOf(q) >= 0 ||
+        String(it.key).toLowerCase().indexOf(q) >= 0);
+      if (!items.length) return;
+      shown += items.length;
+      html += '<div class="smg-group">' +
+        '<div class="smg-head">' + escHtml(g.name) + '<i>' + items.length + '</i></div>' +
+        '<div class="smg-items">' + items.map((it) =>
+          '<button type="button" class="smg-item' + (mon.picked[it.key] ? ' active' : '') + '" data-key="' + escHtml(it.key) + '" title="' + escHtml(it.sub || '') + '">' +
+            '<b>' + escHtml(it.label) + '</b><i>' + escHtml(SIM_MKT[it.market] || it.market) + '</i>' +
+          '</button>').join('') +
+        '</div></div>';
+    });
+    box.innerHTML = shown ? html : '<div class="sim-empty">没有匹配「' + escHtml(mon.q) + '」的算法源</div>';
+  }
+
+  function renderMonForm() {
+    const mon = state.sim.mon;
+    const sel = $('#simMonSelected');
+    const btn = $('#simMonCreate');
+    const keys = Object.keys(mon.picked).filter((k) => findCatalogItem(mon.catalog, k));
+    if (sel) {
+      if (keys.length) {
+        const names = keys.slice(0, 3).map((k) => {
+          const it = findCatalogItem(mon.catalog, k);
+          return it ? it.label : k;
+        });
+        sel.innerHTML = '<b>已选 ' + keys.length + ' 个算法源</b><span class="sl-dim">' +
+          escHtml(names.join('、') + (keys.length > 3 ? ' 等' : '')) + '</span>';
+      } else {
+        sel.innerHTML = '<span class="sl-wait">在左侧点选算法源（可多选，一键开启多个监测）</span>';
+      }
+    }
+    if (btn) {
+      btn.disabled = !keys.length || mon.creating;
+      btn.textContent = mon.creating ? '创建中…' : (keys.length > 1 ? '开启 ' + keys.length + ' 个监测' : '开启监测');
+    }
+  }
+
+  async function loadMonCatalog() {
+    const mon = state.sim.mon;
+    if (mon.loading) return;
+    mon.loading = true;
+    mon.error = '';
+    renderMonGroups();
+    try {
+      mon.catalog = await api({ action: 'sim/catalog' });
+    } catch (e) {
+      mon.error = e.message;
+    } finally {
+      mon.loading = false;
+      renderMonGroups();
+    }
+  }
+
+  function openMonModal() {
+    const m = $('#simMonModal');
+    if (!m) return;
+    const mon = state.sim.mon;
+    mon.open = true;
+    mon.picked = {};
+    mon.q = '';
+    const search = $('#simMonSearch');
+    if (search) search.value = '';
+    const c = state.sim.data && state.sim.data.config;
+    const mc = (c && c.monitor) || {};
+    const trig = $('#simMonTrigger');
+    if (trig) trig.value = mc.trigger || 3;
+    const dir = $('#simMonDirection');
+    if (dir) dir.value = mc.direction || 'follow';
+    const mode = $('#simMonMode');
+    if (mode) mode.value = mc.stakeMode || 'loss';
+    syncMonDirectionUI();
+    renderMonForm();
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('is-modal-open');
+    requestAnimationFrame(() => m.classList.add('show'));
+    setTimeout(() => m.classList.add('show'), 40);
+    if (!mon.catalog) loadMonCatalog();
+    else renderMonGroups();
+  }
+
+  function closeMonModal() {
+    const m = $('#simMonModal');
+    if (!m) return;
+    m.classList.remove('show');
+    m.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('is-modal-open');
+    state.sim.mon.open = false;
+    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 220);
+  }
+
+  /** 中跟错反每期真注，无连错触发期 → 隐藏触发期数字段 */
+  function syncMonDirectionUI() {
+    const dir = $('#simMonDirection');
+    const wrap = $('#simMonTriggerWrap');
+    if (wrap) wrap.hidden = (dir && dir.value) === 'adaptive';
+    const hint = $('#simMonHint');
+    if (hint) {
+      hint.textContent = (dir && dir.value) === 'adaptive'
+        ? '中跟错反：每期都真注。上期源预测中→下期跟投同源方向；上期源预测错→下期反买翻转方向。首注跟投；双组 13/14 回本按未中→反。'
+        : '跟投/反买：监测期 0 注额记录源预测对错，连错达到期数后下一期开始真注，中奖即停并回到监测。双组反买自动取补集两格。止盈 / 止损 / 轮数上限后自动开新一轮（手动停止不续）。';
+    }
+  }
+
+  async function createMonitorSession() {
+    const mon = state.sim.mon;
+    if (mon.creating) return;
+    const keys = Object.keys(mon.picked).filter((k) => findCatalogItem(mon.catalog, k));
+    if (!keys.length) return;
+    const trigEl = $('#simMonTrigger');
+    const dirEl = $('#simMonDirection');
+    const modeEl = $('#simMonMode');
+    const triggerN = Math.max(1, Math.min(50, parseInt(trigEl && trigEl.value, 10) || 3));
+    const direction = (dirEl && dirEl.value) || 'follow';
+    const stakeMode = (modeEl && modeEl.value) || 'loss';
+    mon.creating = true;
+    renderMonForm();
+    try {
+      const d = await api({ action: 'sim/monitor' }, {
+        body: { sources: keys, triggerN, direction, stakeMode },
+      });
+      const r = (d && d.result) || {};
+      const created = (r.created || []).length;
+      const skipped = (r.skipped || []).length;
+      if (created) {
+        toast('已开启 ' + created + ' 个监测' + (skipped ? '，跳过 ' + skipped + ' 个（已在监测中或无效源）' : ''));
+        closeMonModal();
+        loadSim(true);
+      } else {
+        toast(skipped ? '所选算法均已在监测中或无效' : '无有效算法源', 'error');
+      }
+    } catch (e) {
+      toast(e.message || '创建监测失败', 'error');
+    } finally {
+      mon.creating = false;
+      renderMonForm();
+    }
+  }
+
+  async function stopMonitorSession(id) {
+    try {
+      const d = await api({ action: 'sim/monitor/stop' }, { body: { id } });
+      toast(d.msg || '监测已停止');
+      state.sim.checked = (state.sim.checked || []).filter((x) => x !== Number(id));
+      loadSim(true);
+    } catch (e) {
+      toast(e.message || '停止监测失败', 'error');
+    }
+  }
+
+  /** 批量停止所选监测（ids 数组），完成后清空勾选 */
+  async function stopMonitorSessions(ids) {
+    if (!ids || !ids.length) return;
+    try {
+      const d = await api({ action: 'sim/monitor/stop' }, { body: { ids } });
+      toast(d.msg || '监测已停止');
+      state.sim.checked = [];
+      loadSim(true);
+    } catch (e) {
+      toast(e.message || '停止监测失败', 'error');
+    }
   }
 
   /* ---------------- 新一期开奖弹框 ---------------- */
@@ -4126,8 +5007,12 @@
       toggleUserPop(false);
       if (!$('#predModal').hidden) closePredModal();
       if (!$('#trendModal').hidden) closeTrendModal();
+      const fusionModalEsc = $('#fusionModal');
+      if (fusionModalEsc && !fusionModalEsc.hidden) { closeFusionModal(); return; }
       const rhythmModal = $('#rhythmModal');
       if (rhythmModal && !rhythmModal.hidden) closeRhythmModal();
+      const simMonEsc = $('#simMonModal');
+      if (simMonEsc && !simMonEsc.hidden) { closeMonModal(); return; }
       const simModalEl = $('#simModal');
       if (simModalEl && !simModalEl.hidden) closeSimHistory();
       const drawModalEsc = $('#drawModal');
@@ -4224,6 +5109,18 @@
     if (rhClear) rhClear.addEventListener('click', clearRhythmHistory);
     const shadowLabEl = $('#shadowLab');
     if (shadowLabEl) shadowLabEl.addEventListener('click', function (e) {
+      const tab = e.target.closest('.algo-tab');
+      if (tab) {
+        state.rhythm.algoMkt = tab.dataset.mkt || 'all';
+        renderAlgoLab(state.rhythm.data || {});
+        return;
+      }
+      const sortBtn = e.target.closest('.algo-sort-btn');
+      if (sortBtn) {
+        state.rhythm.algoSort = sortBtn.dataset.sort || 'rate';
+        renderAlgoLab(state.rhythm.data || {});
+        return;
+      }
       const btn = e.target.closest('.sh-more');
       if (!btn) return;
       setShadowHistory(true, btn.dataset.track);
@@ -4237,9 +5134,47 @@
     const shClear = $('#shHistoryClear');
     if (shClear) shClear.addEventListener('click', clearShadowHistory);
 
+    // 全源融合推荐弹框
+    const fuOpenBtn = $('#rhythmFusionBtn');
+    if (fuOpenBtn) fuOpenBtn.addEventListener('click', openFusionModal);
+    const shFusionBtn = $('#shFusionBtn');
+    if (shFusionBtn) shFusionBtn.addEventListener('click', openFusionModal);
+    const fuCloseBtn = $('#fuClose');
+    if (fuCloseBtn) fuCloseBtn.addEventListener('click', closeFusionModal);
+    const fuRefreshBtn = $('#fuRefresh');
+    if (fuRefreshBtn) fuRefreshBtn.addEventListener('click', () => loadFusion());
+    const fuModal = $('#fusionModal');
+    if (fuModal) {
+      fuModal.addEventListener('click', (e) => { if (e.target === fuModal) closeFusionModal(); });
+    }
+    const fuHistOpen = $('#fuHistOpen');
+    if (fuHistOpen) fuHistOpen.addEventListener('click', () => setFusionHistory(true));
+    const fuHistBack = $('#fuHistBack');
+    if (fuHistBack) fuHistBack.addEventListener('click', () => setFusionHistory(false));
+    const fuHistMore = $('#fuHistMore');
+    if (fuHistMore) fuHistMore.addEventListener('click', () => loadFusionHistory(false));
+    const fuHistClear = $('#fuHistClear');
+    if (fuHistClear) fuHistClear.addEventListener('click', clearFusionHistory);
+    const fuHistTabs = $('#fuHistTabs');
+    if (fuHistTabs) {
+      fuHistTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-result]');
+        if (!btn || state.fusion.history.result === btn.dataset.result) return;
+        state.fusion.history.result = btn.dataset.result;
+        state.fusion.history.page = 0;
+        state.fusion.history.total = 0;
+        state.fusion.history.rows = [];
+        renderFusionHistory();
+        loadFusionHistory(true);
+      });
+    }
+
     // 模拟投注：历史弹框
     const simHistBtn = $('#simHistoryBtn');
     if (simHistBtn) simHistBtn.addEventListener('click', () => openSimHistory('sessions'));
+    // 算法监测区「下注记录」→ 直接打开监测注单（投注明细 + 类型=算法监测）
+    const simMonBetsBtn = $('#simMonBetsBtn');
+    if (simMonBetsBtn) simMonBetsBtn.addEventListener('click', () => openSimHistory('bets', { kind: 'monitor', lane: 'all', result: 'all', session: 0 }));
     const simCloseBtn = $('#simClose');
     if (simCloseBtn) simCloseBtn.addEventListener('click', closeSimHistory);
     const simModal = $('#simModal');
@@ -4264,15 +5199,130 @@
         loadSimHistory(true);
       });
     }
+    // 会话行「明细」→ 下钻该会话注单（重置赛道/类型/结果过滤）
+    const simHistTable = $('#simHistTable');
+    if (simHistTable) {
+      simHistTable.addEventListener('click', (e) => {
+        const btn = e.target.closest('.sim-sess-link');
+        if (!btn) return;
+        const h = state.sim.history;
+        h.session = parseInt(btn.dataset.id || '0', 10) || 0;
+        h.sessionName = btn.dataset.name || '';
+        h.sessionSeq = parseInt(btn.dataset.seq || '0', 10) || 0;
+        h.tab = 'bets';
+        h.lane = 'all'; h.kind = 'all'; h.result = 'all';
+        h.page = 0; h.total = 0; h.rows = [];
+        renderSimHistory();
+        loadSimHistory(true);
+      });
+    }
+    const simSessClear = $('#simSessChipClear');
+    if (simSessClear) {
+      simSessClear.addEventListener('click', () => {
+        const h = state.sim.history;
+        h.session = 0; h.sessionName = ''; h.sessionSeq = 0;
+        loadSimHistory(true);
+      });
+    }
     const simLaneSel = $('#simLaneSel');
     if (simLaneSel) {
       simLaneSel.addEventListener('change', () => {
-        state.sim.history.lane = simLaneSel.value || 'all';
+        const h = state.sim.history;
+        h.lane = simLaneSel.value || 'all';
+        h.laneLabel = '';
         loadSimHistory(true);
       });
     }
     const simHistMore = $('#simHistMore');
     if (simHistMore) simHistMore.addEventListener('click', () => loadSimHistory(false));
+    const simKindSel = $('#simKindSel');
+    if (simKindSel) simKindSel.addEventListener('change', () => {
+      const h = state.sim.history;
+      h.kind = simKindSel.value || 'all';
+      if (h.kind === 'lane' && h.lane.indexOf('mon_') === 0) { h.lane = 'all'; h.laneLabel = ''; }
+      loadSimHistory(true);
+    });
+    const simResultSel = $('#simResultSel');
+    if (simResultSel) simResultSel.addEventListener('change', () => {
+      state.sim.history.result = simResultSel.value || 'all';
+      loadSimHistory(true);
+    });
+    const simStatusSel = $('#simStatusSel');
+    if (simStatusSel) simStatusSel.addEventListener('change', () => {
+      state.sim.history.status = simStatusSel.value || 'all';
+      loadSimHistory(true);
+    });
+
+    // 模拟投注：监测卡勾选 / 停止 / 记录
+    const simMonGrid = $('#simMonGrid');
+    if (simMonGrid) simMonGrid.addEventListener('click', (e) => {
+      const chk = e.target.closest('[data-mon-check]');
+      if (chk) {
+        const id = Number(chk.dataset.monCheck) || 0;
+        const set = state.sim.checked || (state.sim.checked = []);
+        const i = set.indexOf(id);
+        if (chk.checked) { if (i < 0) set.push(id); }
+        else if (i >= 0) set.splice(i, 1);
+        renderSim(state.sim.data);
+        return;
+      }
+      const stopBtn = e.target.closest('[data-mon-stop]');
+      if (stopBtn) stopMonitorSession(stopBtn.dataset.monStop);
+      const betsBtn = e.target.closest('[data-mon-bets]');
+      if (betsBtn) openSimHistory('bets', { lane: betsBtn.dataset.monBets || 'all', laneLabel: betsBtn.dataset.monLabel || '', kind: 'all', result: 'all', session: 0 });
+    });
+
+    // 批量选择 / 停止栏
+    const simCheckAll = $('#simCheckAll');
+    if (simCheckAll) simCheckAll.addEventListener('change', () => {
+      const mons = (state.sim.data && state.sim.data.monitors) || [];
+      state.sim.checked = simCheckAll.checked ? mons.map((m) => m.id) : [];
+      renderSim(state.sim.data);
+    });
+    const simBatchStop = $('#simBatchStop');
+    if (simBatchStop) simBatchStop.addEventListener('click', () => stopMonitorSessions((state.sim.checked || []).slice()));
+
+    // 新建算法监测弹框
+    const simMonBtn = $('#simMonBtn');
+    if (simMonBtn) simMonBtn.addEventListener('click', openMonModal);
+    const simMonClose = $('#simMonClose');
+    if (simMonClose) simMonClose.addEventListener('click', closeMonModal);
+    const simMonModal = $('#simMonModal');
+    if (simMonModal) simMonModal.addEventListener('click', (e) => { if (e.target === simMonModal) closeMonModal(); });
+    const simMonSearch = $('#simMonSearch');
+    if (simMonSearch) simMonSearch.addEventListener('input', () => {
+      state.sim.mon.q = simMonSearch.value || '';
+      renderMonGroups();
+    });
+    const simMonGroups = $('#simMonGroups');
+    if (simMonGroups) simMonGroups.addEventListener('click', (e) => {
+      const btn = e.target.closest('.smg-item');
+      if (!btn) return;
+      const mon = state.sim.mon;
+      const key = btn.dataset.key;
+      if (mon.picked[key]) delete mon.picked[key];
+      else mon.picked[key] = true;
+      renderMonGroups();
+      renderMonForm();
+    });
+    // 目录全选（按当前搜索过滤后的可见项）/ 清空
+    const simMonAll = $('#simMonAll');
+    if (simMonAll) simMonAll.addEventListener('click', () => {
+      const mon = state.sim.mon;
+      monFilteredItems(mon.catalog, mon.q.trim().toLowerCase()).forEach((it) => { mon.picked[it.key] = true; });
+      renderMonGroups();
+      renderMonForm();
+    });
+    const simMonNone = $('#simMonNone');
+    if (simMonNone) simMonNone.addEventListener('click', () => {
+      state.sim.mon.picked = {};
+      renderMonGroups();
+      renderMonForm();
+    });
+    const simMonCreate = $('#simMonCreate');
+    if (simMonCreate) simMonCreate.addEventListener('click', createMonitorSession);
+    const simMonDirection = $('#simMonDirection');
+    if (simMonDirection) simMonDirection.addEventListener('change', syncMonDirectionUI);
 
     // 新一期开奖弹框
     const drawCloseBtn = $('#drawModalClose');

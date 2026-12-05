@@ -39,6 +39,7 @@ const analyze = require('./lib/analyze');
 const formulas = require('./lib/formulaService');
 const predictionLog = require('./lib/predictionLog');
 const rhythmLog = require('./lib/rhythmLog');
+const fusionLab = require('./lib/fusionLab');
 const simBet = require('./lib/simBet');
 const settings = require('./lib/settings');
 const market = require('./lib/market');
@@ -523,6 +524,12 @@ async function handleAdmin(req, res, p, u) {
     formulas.resetRhythmCache();
     return sendJSON(res, 200, r);
   }
+  if (p === '/api/admin/shadow/fusion/clear' && method === 'POST') {
+    const body = await readBody(req);
+    const r = admin.clearFusion(body, actor, req);
+    formulas.resetRhythmCache();
+    return sendJSON(res, 200, r);
+  }
   if (p === '/api/admin/scheme/clear' && method === 'POST') {
     const body = await readBody(req);
     const r = admin.clearScheme(body, actor, req);
@@ -570,9 +577,16 @@ async function handleAdmin(req, res, p, u) {
       ok: true,
       stats: simBet.adminStats(),
       recent: simBet.adminRecent(20),
+      summary: simBet.adminSummary(),
       lanes: simBet.laneCatalog(),
       config: simBet.config(),
     });
+  }
+  if (p === '/api/admin/sim/bets' && method === 'GET') {
+    const session = parseInt(u.searchParams.get('session') || '0', 10) || 0;
+    return sendJSON(res, 200, Object.assign({ ok: true }, simBet.historyBets({
+      session, page: 1, limit: parseInt(u.searchParams.get('limit') || '50', 10) || 50,
+    })));
   }
   if (p === '/api/admin/sim/clear' && method === 'POST') {
     const body = await readBody(req);
@@ -804,6 +818,21 @@ async function route(req, res) {
         case 'shadow':
           return sendJSON(res, 200, formulas.shadowPayload());
 
+        case 'algo':
+          return sendJSON(res, 200, formulas.algoPayload());
+
+        case 'shadow/fusion':
+          return sendJSON(res, 200, formulas.fusionPayload());
+
+        case 'shadow/fusion/history': {
+          const pg = parseInt(u.searchParams.get('page') || '1', 10) || 1;
+          const lim = parseInt(u.searchParams.get('limit') || '20', 10) || 20;
+          return sendJSON(res, 200, formulas.fusionHistory({
+            page: pg, limit: lim,
+            result: u.searchParams.get('result') || '',
+          }));
+        }
+
         case 'shadow/history': {
           const tr = u.searchParams.get('track') || 'review_oe';
           const pg = parseInt(u.searchParams.get('page') || '1', 10) || 1;
@@ -820,7 +849,9 @@ async function route(req, res) {
         case 'sim/history':
           return sendJSON(res, 200, Object.assign({ ok: true }, simBet.historyBets({
             lane: u.searchParams.get('lane') || 'all',
+            kind: u.searchParams.get('kind') || '',
             result: u.searchParams.get('result') || '',
+            session: parseInt(u.searchParams.get('session') || '0', 10) || 0,
             page: parseInt(u.searchParams.get('page') || '1', 10) || 1,
             limit: parseInt(u.searchParams.get('limit') || '20', 10) || 20,
           })));
@@ -828,10 +859,50 @@ async function route(req, res) {
         case 'sim/sessions':
           return sendJSON(res, 200, Object.assign({ ok: true }, simBet.historySessions({
             lane: u.searchParams.get('lane') || 'all',
+            kind: u.searchParams.get('kind') || '',
             status: u.searchParams.get('status') || '',
             page: parseInt(u.searchParams.get('page') || '1', 10) || 1,
             limit: parseInt(u.searchParams.get('limit') || '20', 10) || 20,
           })));
+
+        case 'sim/catalog':
+          return sendJSON(res, 200, formulas.simCatalog());
+
+        case 'sim/monitor': {
+          if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, msg: '需 POST' });
+          const body = await readBody(req);
+          // 批量创建：sources 数组一次开启多个监测（已在监测中的逐个跳过）
+          if (body && Array.isArray(body.sources) && body.sources.length) {
+            const r = formulas.simCreateMonitors(body.sources, body);
+            const n = r.created.length;
+            const sk = r.skipped.length;
+            return sendJSON(res, 200, {
+              ok: true,
+              msg: n
+                ? ('已开启 ' + n + ' 个监测' + (sk ? '，跳过 ' + sk + ' 个（已在监测中或无效源）' : ''))
+                : (sk ? '所选算法均已在监测中或无效' : '无有效算法源'),
+              result: r,
+            });
+          }
+          const s = formulas.simCreateMonitor(body || {});
+          return sendJSON(res, 200, { ok: true, msg: '监测已开启', session: s });
+        }
+
+        case 'sim/monitor/stop': {
+          if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, msg: '需 POST' });
+          const body = await readBody(req);
+          // 批量停止：ids 数组一次停止多个监测（兼容单个 id/lane 老调用）
+          const ids = body && Array.isArray(body.ids) && body.ids.length
+            ? body.ids
+            : [(body && (body.id || body.lane)) || ''];
+          const r = simBet.stopMonitors(ids);
+          return sendJSON(res, 200, {
+            ok: true,
+            msg: '已停止 ' + r.stopped.length + ' 个监测' +
+              (r.failed.length ? '，' + r.failed.length + ' 个无进行中会话' : ''),
+            result: r,
+          });
+        }
 
         case 'sync': {
           const mst = market.state();
@@ -990,6 +1061,7 @@ async function main() {
   formulas.load();
   predictionLog.load();
   rhythmLog.load();
+  fusionLab.load();
   simBet.load();
   auth.purgeSessions();
 
@@ -1041,6 +1113,16 @@ async function main() {
     }
   }
 }
+
+// 全局兜底：未捕获异常 / 未处理 Promise 拒绝只记录不退出（单次抓取超时、网络抖动等不应杀死长驻服务）
+process.on('uncaughtException', (err) => {
+  console.error('[guard] uncaughtException ' + new Date().toISOString() + ' ' + (err && err.stack ? err.stack : err));
+  try { store.save(); } catch (e) { /* ignore */ }
+  try { predictionLog.save(); } catch (e) { /* ignore */ }
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[guard] unhandledRejection ' + new Date().toISOString() + ' ' + (reason && reason.stack ? reason.stack : reason));
+});
 
 main().catch((e) => {
   console.error('启动失败：' + e.message);

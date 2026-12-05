@@ -6,7 +6,7 @@
 <title>52·开奖数据中枢 | 加拿大PC28 实时分析终端</title>
 <meta name="description" content="加拿大PC28 开奖数据实时采集、历史回补与多维统计分析终端">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23070f1e'/%3E%3Cpath d='M50 18 78 34v32L50 82 22 66V34z' fill='none' stroke='%232ee6d6' stroke-width='5'/%3E%3Ccircle cx='50' cy='50' r='11' fill='%234c8dff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/app.css?v=67">
+<link rel="stylesheet" href="assets/app.css?v=79">
 </head>
 <body>
 
@@ -230,23 +230,36 @@
 
   </section>
 
-  <!-- 模拟积分投注：多算法独立赛程 · 动态下注 · 止损止盈 -->
+  <!-- 模拟积分投注：算法监测 · 动态下注 · 止损止盈 -->
   <section class="panel sim-panel" id="simPanel">
     <div class="panel-bracket"></div>
     <header class="panel-head sim-head">
       <div>
         <h2>模拟积分投注 <span class="dg-tag">SIM</span></h2>
-        <p class="sub" id="simSub">多算法独立赛程 · 动态积分下注 · 止损止盈 · 结束后自动续轮</p>
+        <p class="sub" id="simSub">算法监测连错触发 · 中奖即停 · 风控结束自动续轮 · 单双/大小 2.0（13/14 命中 1.6）· 双组格赔率 4.2/4.6 · 13/14 单边回本</p>
       </div>
       <div class="sim-head-side">
         <span class="fp-target">下期 <b id="simIssue">——</b></span>
         <span class="fp-status is-loading" id="simStatus"><i class="dot"></i>同步中…</span>
+        <button class="fp-log sim-mon-btn" id="simMonBtn" type="button">＋ 新建监测</button>
         <button class="fp-log" id="simHistoryBtn" type="button">会话记录</button>
       </div>
     </header>
-    <div class="sim-kpis" id="simKpis"></div>
-    <div class="sim-lanes" id="simLanes">
-      <div class="sim-empty">正在读取模拟赛道…</div>
+    <div class="sim-monitors" id="simMonitors" hidden>
+      <div class="sim-mon-head">
+        <div class="sim-mon-title"><span class="sim-mon-dot"></span>算法监测 <i class="sim-mon-stats" id="simMonNote"></i></div>
+        <div class="sim-mon-side">
+          <span class="sim-mon-hint">0 注额跟踪 · 连错 N 期触发真注 · 中奖即停继续监测 · 止盈止损自动续轮 · 或中跟错反每期真注</span>
+          <button class="fp-log sim-mon-bets-btn" id="simMonBetsBtn" type="button">下注记录</button>
+        </div>
+      </div>
+      <div class="sim-stake-strip" id="simStakeStrip" hidden></div>
+      <div class="sim-batch-bar" id="simBatchBar" hidden>
+        <label class="sim-batch-check"><input type="checkbox" id="simCheckAll"> 全选</label>
+        <span class="sim-batch-count" id="simBatchCount">已选 0 / 0 路</span>
+        <button class="fp-log sim-batch-stop" id="simBatchStop" type="button" disabled>停止所选</button>
+      </div>
+      <div class="sim-mon-grid" id="simMonGrid"></div>
     </div>
     <div class="sim-recent">
       <div class="sim-recent-head"><span>最近投注</span><span class="dg-mini" id="simRecentNote">按结算倒序 · 仅本站模拟积分</span></div>
@@ -257,7 +270,6 @@
         </table>
       </div>
     </div>
-    <p class="dg-disclaimer">模拟积分仅用于策略对照，不可兑换，不涉及真实资金。每条赛道独立起赛，初始积分、下注策略、赔率、止损止盈与参与赛道均在后台「模拟投注」配置；触发止盈 / 止损 / 轮数上限后自动开启下一轮，历史会话与注单永久留档。</p>
   </section>
 
   <!-- 智能解读 -->
@@ -600,6 +612,7 @@
         <p>RHYTHM REPORT · 上游组合算法拆分单双/大小 · 下期 <b id="rhythmTarget">——</b></p>
       </div>
       <div class="pred-head-actions">
+        <button type="button" class="pred-refresh" id="rhythmFusionBtn" title="全源融合：9 条影子赛道 + 上游三轨，0 权重观测"><span class="rs-long">全源融合</span><span class="rs-short">融合</span></button>
         <button type="button" class="pred-refresh" id="rhythmShadowBtn" title="影子实验室：本地候选赛道，0 权重，不参与推荐"><span class="rs-long">影子实验室</span><span class="rs-short">影子</span></button>
         <button type="button" class="pred-refresh" id="rhythmRefresh">刷新</button>
         <button type="button" class="pred-close" id="rhythmClose" aria-label="关闭">×</button>
@@ -640,9 +653,28 @@
         <span class="sh-tag">影子实验室</span>
         <span class="sh-dim">0 权重 · 本地自建候选</span>
         <span class="sh-updated" id="shUpdated">—</span>
+        <button type="button" class="sh-back" id="shFusionBtn">全源融合 ›</button>
       </div>
       <p class="sh-note">只记录、复核、展示，不参与单双 / 大小 / 双组推荐，也不落模拟注；任一赛道样本 ≥300 期且相对基线显著，才考虑并入投票。</p>
       <div class="sh-groups" id="shGroups"></div>
+      <div class="algo-lab" id="algoLab" hidden>
+        <div class="algo-head">
+          <div class="algo-title"><b>内置算法库 · 100 路</b><span id="algoMeta">单双 / 大小 / 双组 · walk-forward 榜单 · 0 权重观察</span></div>
+          <div class="algo-tabs" id="algoTabs">
+            <button type="button" class="algo-tab is-on" data-mkt="all">全部</button>
+            <button type="button" class="algo-tab" data-mkt="oe">单双</button>
+            <button type="button" class="algo-tab" data-mkt="bs">大小</button>
+            <button type="button" class="algo-tab" data-mkt="dg">双组</button>
+          </div>
+          <div class="algo-sort" id="algoSort">
+            <button type="button" class="algo-sort-btn is-on" data-sort="rate">近30胜率</button>
+            <button type="button" class="algo-sort-btn" data-sort="streak">当前连中</button>
+          </div>
+        </div>
+        <div class="algo-stats" id="algoStats"></div>
+        <div class="algo-scroll"><table class="algo-table" id="algoTable"></table></div>
+        <p class="algo-foot" id="algoFoot">近 30 期样本小，榜单只用于观察机制差异；双组算法按当期证据换格，只有结构类才恒为对角。</p>
+      </div>
     </div>
     <div class="rhythm-history" id="rhythmHistory" hidden>
       <div class="rh-head">
@@ -690,6 +722,52 @@
   </div>
 </div>
 
+<!-- 全源融合推荐弹框 -->
+<div class="pred-modal-mask" id="fusionModal" hidden>
+  <div class="pred-modal fusion-modal" role="dialog" aria-modal="true" aria-labelledby="fusionTitle">
+    <header class="pred-head">
+      <div class="pred-title">
+        <h3 id="fusionTitle">全源融合推荐</h3>
+        <p>FUSION CONSENSUS · 9 条影子赛道 + 上游三轨 · 下期 <b id="fuTarget">——</b></p>
+      </div>
+      <div class="pred-head-actions">
+        <button type="button" class="pred-refresh" id="fuRefresh">刷新</button>
+        <button type="button" class="pred-close" id="fuClose" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="fu-body" id="fuBody">
+      <div class="fu-verdict" id="fuVerdict"></div>
+      <div class="fu-kpis" id="fuKpis"></div>
+      <div class="fu-bar">
+        <span class="fu-bar-tag">0 权重观测</span>
+        <span class="fu-bar-note" id="fuUpdated">—</span>
+        <button type="button" class="fu-more" id="fuHistOpen">融合记录 ›</button>
+      </div>
+      <div class="fu-recent" id="fuRecent"></div>
+      <div class="fu-sources" id="fuSources"></div>
+      <p class="fu-note" id="fuNote"></p>
+      <div class="fu-history" id="fuHistory" hidden>
+        <div class="fu-hist-head">
+          <button type="button" class="fu-back" id="fuHistBack">‹ 返回推荐</button>
+          <span class="fu-hist-title">融合记录</span>
+          <span class="fu-hist-count" id="fuHistCount">—</span>
+          <button type="button" class="rh-clear" id="fuHistClear" hidden title="仅管理员：清空融合账本">清空记录</button>
+          <button type="button" class="rh-more" id="fuHistMore">加载更多</button>
+        </div>
+        <div class="fu-hist-tabs" id="fuHistTabs" role="group" aria-label="融合记录筛选">
+          <button type="button" data-result="all" class="active">全部</button>
+          <button type="button" data-result="hit">三维全符合</button>
+          <button type="button" data-result="miss">有不符合</button>
+          <button type="button" data-result="pending">待开奖</button>
+        </div>
+        <div class="fu-hist-scroll">
+          <table class="rh-table fu-table" id="fuHistTable"></table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <!-- 模拟投注记录弹框 -->
@@ -713,6 +791,31 @@
       <label class="sim-lane-sel">赛道
         <select id="simLaneSel"></select>
       </label>
+      <label class="sim-lane-sel">类型
+        <select id="simKindSel">
+          <option value="all">全部</option>
+          <option value="lane">模式赛道</option>
+          <option value="monitor">算法监测</option>
+        </select>
+      </label>
+      <label class="sim-lane-sel">状态
+        <select id="simStatusSel">
+          <option value="all">全部</option>
+          <option value="active">进行中</option>
+          <option value="ended">已结束</option>
+        </select>
+      </label>
+      <label class="sim-lane-sel">结果
+        <select id="simResultSel">
+          <option value="all">全部</option>
+          <option value="hit">命中</option>
+          <option value="miss">未中</option>
+          <option value="push">回本</option>
+          <option value="watch">监测观察</option>
+          <option value="pending">待结算</option>
+        </select>
+      </label>
+      <span class="sim-sess-chip" id="simSessChip" hidden><span id="simSessChipLabel"></span><button type="button" id="simSessChipClear" aria-label="清除会话筛选">✕</button></span>
       <span class="sim-hist-count" id="simHistCount">—</span>
       <button type="button" class="rh-more" id="simHistMore">加载更多</button>
     </div>
@@ -720,6 +823,53 @@
       <table class="sim-table sim-hist-table" id="simHistTable"></table>
     </div>
     <p class="pred-note" id="simHistoryNote">每轮会话独立结算：止盈 / 止损 / 轮数上限触发即结束并自动开启下一轮；只记录系统实时生成过的推荐，不做事后补录。</p>
+  </div>
+</div>
+
+<!-- 新建算法监测弹框 -->
+<div class="pred-modal-mask" id="simMonModal" hidden>
+  <div class="pred-modal sim-mon-modal" role="dialog" aria-modal="true" aria-labelledby="simMonTitle">
+    <header class="pred-head">
+      <div class="pred-title">
+        <h3 id="simMonTitle">新建算法监测</h3>
+        <p>MONITOR · 可多选算法一键开启多个监测 · 连错 N 期触发真注 · 中奖即停 · 或中跟错反每期真注</p>
+      </div>
+      <div class="pred-head-actions">
+        <button type="button" class="pred-close" id="simMonClose" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="sim-mon-body">
+      <div class="sim-mon-pick">
+        <div class="sim-mon-search-row">
+          <input class="sim-mon-search" id="simMonSearch" type="search" placeholder="搜索算法名 / 赛道…（上游个体 / 内置 100 路 / 全部模式，可多选）" autocomplete="off">
+          <button type="button" class="smg-bar-btn" id="simMonAll">全选</button>
+          <button type="button" class="smg-bar-btn" id="simMonNone">清空</button>
+        </div>
+        <div class="sim-mon-groups" id="simMonGroups"><div class="sim-empty">正在读取算法目录…</div></div>
+      </div>
+      <div class="sim-mon-form">
+        <div class="smf-selected" id="simMonSelected"><span class="sl-wait">在左侧点选算法源（可多选，一键开启多个监测）</span></div>
+        <label class="smf-field" id="simMonTriggerWrap">连错触发期数
+          <input id="simMonTrigger" type="number" min="1" max="50" step="1" value="3">
+        </label>
+        <label class="smf-field">触发后方向
+          <select id="simMonDirection">
+            <option value="follow">跟投 · 同源方向</option>
+            <option value="opposite">反买 · 翻转方向</option>
+            <option value="adaptive">中跟错反 · 依上期对错</option>
+          </select>
+        </label>
+        <label class="smf-field">下注策略
+          <select id="simMonMode">
+            <option value="loss">连错加倍</option>
+            <option value="flat">固定注额</option>
+            <option value="balance">权益百分比</option>
+          </select>
+        </label>
+        <p class="smf-hint" id="simMonHint">跟投/反买：监测期 0 注额记录源预测对错，连错达到期数后下一期开始真注，中奖即停并回到监测。中跟错反：每期都真注，上期源中→下期跟，上期源错→下期反（首注跟；双组 13/14 回本按未中→反）。双组反买自动取补集两格。</p>
+        <button type="button" class="smf-create" id="simMonCreate" disabled>开启监测</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -763,6 +913,6 @@
 </div>
 
 <script src="assets/echarts.min.js"></script>
-<script src="assets/app.js?v=85"></script>
+<script src="assets/app.js?v=102"></script>
 </body>
 </html>

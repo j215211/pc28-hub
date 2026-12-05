@@ -65,7 +65,7 @@
     logs: { page: 1, limit: 25, market: 'all', result: 'all', q: '' },
     rhythmLog: { page: 1, limit: 20 },
     builtin: { page: 1, limit: 20 },
-    simAdmin: { lanes: null, stats: null },
+    simAdmin: { lanes: null, stats: null, summary: null, recent: [], sessLane: '' },
     settings: null,
     algos: null,
     syncLog: [],
@@ -1053,55 +1053,11 @@
   }
 
   /* ---------------- 模拟投注 ---------------- */
-  const SIM_SOURCES = [
-    { key: 'builtin', label: '内置共识' },
-    { key: 'rhythm', label: '规律分析' },
-    { key: 'upstream', label: '上游推荐' },
-  ];
   const SIM_END_LABELS = { take_profit: '止盈', stop_loss: '止损', rounds: '轮数上限', bust: '爆仓', manual: '手动结束' };
 
   function simSigned(n) {
     const v = Number(n) || 0;
     return (v > 0 ? '+' : v < 0 ? '-' : '') + num(Math.abs(v));
-  }
-
-  function updateSimLaneBadge() {
-    const all = $$('#simLaneList input[data-sim-lane]');
-    const on = all.filter((el) => el.checked).length;
-    const badge = $('#simLaneBadge');
-    if (badge) badge.textContent = all.length ? '已启用 ' + on + ' / ' + all.length + ' 赛道' : '—';
-  }
-
-  function updateSimLaneCounts() {
-    $$('#simLaneList .sim-lane-group').forEach((group) => {
-      const boxes = $$('input[data-sim-lane]', group);
-      const count = $('.sli-count', group);
-      if (count) count.textContent = boxes.filter((el) => el.checked).length + ' / ' + boxes.length;
-    });
-  }
-
-  function renderSimLanes(enabled, catalog) {
-    const box = $('#simLaneList');
-    if (!box) return;
-    const lanes = catalog && catalog.length ? catalog : (state.simAdmin.lanes || []);
-    if (!lanes.length) { box.innerHTML = '<div class="a-empty">赛道目录加载中…</div>'; return; }
-    const onSet = new Set((enabled || []).map(String));
-    box.innerHTML = SIM_SOURCES.map((g) => {
-      const items = lanes.filter((l) => l.source === g.key);
-      if (!items.length) return '';
-      return '<div class="sim-lane-group">' +
-        '<div class="sim-lane-group-head"><b>' + esc(g.label) + '</b><span class="sli-count">' + items.filter((l) => onSet.has(l.key)).length + ' / ' + items.length + '</span></div>' +
-        '<div class="sim-lane-items">' + items.map((l) => {
-          const on = onSet.has(l.key);
-          return '<label class="sim-lane-item' + (on ? '' : ' is-off') + '">' +
-            '<input type="checkbox" data-sim-lane="' + esc(l.key) + '"' + (on ? ' checked' : '') + '>' +
-            '<span class="sli-name">' + esc(l.label) + '</span>' +
-            '<span class="sli-meta">' + esc(l.marketName || '') + '</span>' +
-          '</label>';
-        }).join('') + '</div>' +
-      '</div>';
-    }).join('');
-    updateSimLaneBadge();
   }
 
   function renderSimStats(st) {
@@ -1115,19 +1071,66 @@
     setText('simStatStaked', num(st.staked || 0));
     setText('simStatSessions', num(st.sessions || 0));
     setText('simStatActive', num(st.activeSessions || 0));
+    setText('simStatMonitors', num(st.activeMonitors || 0));
+    setText('simStatBetting', num(st.bettingMonitors || 0));
+  }
+
+  /** 最近会话汇总条 + 轮数详情（按赛道聚合全部轮次，口径同后端 adminSummary） */
+  function renderSimSummary(s) {
+    s = s || {};
+    const t = s.totals || {};
+    const profitEl = $('#simSumProfit');
+    if (profitEl) {
+      profitEl.textContent = simSigned(t.profit || 0);
+      profitEl.classList.toggle('is-pos', (t.profit || 0) > 0);
+      profitEl.classList.toggle('is-neg', (t.profit || 0) < 0);
+    }
+    const setText = (id, txt) => { const el = $('#' + id); if (el) el.textContent = txt; };
+    setText('simSumRounds', num(t.rounds || 0));
+    setText('simSumActive', num(t.active || 0));
+    setText('simSumEnded', num(t.ended || 0));
+    setText('simSumBets', num(t.bets || 0));
+    setText('simSumHit', (t.decided ? num(t.wins || 0) + ' 中 / ' + num(t.decided || 0) : '—') + (t.hitRate == null ? '' : ' · ' + t.hitRate + '%'));
+    setText('simSumPush', num(t.pushes || 0));
+
+    const body = $('#simLaneDetailBody');
+    if (!body) return;
+    const rows = s.lanes || [];
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="8" class="empty-row">暂无轮次数据</td></tr>'; return; }
+    body.innerHTML = rows.map((r) => {
+      const cls = r.profit > 0 ? 'sim-pos' : r.profit < 0 ? 'sim-neg' : '';
+      const filtered = state.simAdmin.sessLane === r.lane;
+      const recent = r.active > 0
+        ? '<span class="badge b-green">进行中</span>'
+        : '<span class="badge b-gray">第 ' + r.maxSeq + ' 轮</span>';
+      return '<tr class="sld-row' + (filtered ? ' is-filtered' : '') + '" data-sim-lane="' + esc(r.lane) + '" title="点击筛选该赛道会话">' +
+        '<td>' + esc(r.name) + (r.kind === 'monitor' ? ' <span class="badge b-blue">监测</span>' : '') + '</td>' +
+        '<td class="mono">' + num(r.rounds) + '</td>' +
+        '<td class="mono">' + num(r.active) + '</td>' +
+        '<td class="mono ' + cls + '">' + simSigned(r.profit) + '</td>' +
+        '<td class="mono">' + num(r.bets) + '</td>' +
+        '<td class="mono">' + num(r.wins) + ' / ' + num(r.decided - r.wins) + ' / ' + num(r.pushes) + '</td>' +
+        '<td class="mono">' + (r.hitRate == null ? '—' : r.hitRate + '%') + '</td>' +
+        '<td>' + recent + '</td>' +
+      '</tr>';
+    }).join('');
   }
 
   function renderSimSessions(rows) {
     const body = $('#simSessBody');
     if (!body) return;
-    if (!rows || !rows.length) {
-      body.innerHTML = '<tr><td colspan="10" class="empty-row">暂无会话记录，赛道开赛后自动生成</td></tr>';
+    const lane = state.simAdmin.sessLane;
+    const list = lane ? (rows || []).filter((r) => r.lane === lane) : rows;
+    if (!list || !list.length) {
+      body.innerHTML = '<tr><td colspan="11" class="empty-row">' + (lane ? '该赛道暂无会话记录' : '暂无会话记录，赛道开赛后自动生成') + '</td></tr>';
       return;
     }
-    body.innerHTML = rows.map((r) => {
+    body.innerHTML = list.map((r) => {
       const cls = r.profit > 0 ? 'sim-pos' : r.profit < 0 ? 'sim-neg' : '';
       const end = r.status === 'active'
-        ? '<span class="badge b-green">进行中</span>'
+        ? (r.kind === 'monitor'
+          ? '<span class="badge ' + (r.phase === 'bet' ? 'b-amber' : 'b-blue') + '">' + esc(r.phaseName || '监测中') + '</span>'
+          : '<span class="badge b-green">进行中</span>')
         : '<span class="badge b-gray">' + esc(SIM_END_LABELS[r.endReason] || r.endName || '已结束') + '</span>';
       return '<tr>' +
         '<td class="mono">第 ' + r.seq + ' 轮</td>' +
@@ -1140,8 +1143,79 @@
         '<td>' + end + '</td>' +
         '<td class="mono">' + esc(r.startedAt || '—') + '</td>' +
         '<td class="mono">' + esc(r.endedAt || '—') + '</td>' +
+        '<td><button type="button" class="abtn abtn-line abtn-sm" data-sim-bets="' + r.id + '" data-name="' + esc(r.laneName) + '">明细</button></td>' +
       '</tr>';
     }).join('');
+  }
+
+  /** 轮次下注明细弹框：该会话全部注单（含 0 注额观察行） */
+  function simResBadge(b) {
+    if (Number(b.stake) === 0) {
+      if (b.hit === true) return '<span class="badge b-blue">观察·中</span>';
+      if (b.hit === false) return '<span class="badge b-gray">观察·错</span>';
+      return '<span class="badge b-blue">观察中</span>';
+    }
+    if (b.push) return '<span class="badge b-gray">回本</span>';
+    if (b.hit === true) return '<span class="badge b-green">命中</span>';
+    if (b.hit === false && b.market === 'dg' && (b.sum === 13 || b.sum === 14)) {
+      const actualCell = b.sum === 13 ? '小单' : '大双';
+      const side = (b.cells || []).indexOf(actualCell) >= 0;
+      return side ? '<span class="badge b-amber">未中·单边回本</span>' : '<span class="badge b-red">未中·双失</span>';
+    }
+    if (b.hit === false) return '<span class="badge b-red">未中</span>';
+    return '<span class="badge b-amber">待结算</span>';
+  }
+
+  function simOddsText(p) {
+    if (!p) return '';
+    if (p.push) return '回本';
+    if (p.market === 'dg' && p.status === 'pending') {
+      const co = p.cellOdds || {};
+      const vals = (p.cells || []).map((x) => co[x]).filter((v) => v != null);
+      return vals.length ? '@' + vals.map((v) => Number(v).toFixed(1)).join('/') : '';
+    }
+    if (p.market === 'dg' && p.status === 'settled' && (p.sum === 13 || p.sum === 14)) {
+      const actualCell = p.sum === 13 ? '小单' : '大双';
+      const side = (p.cells || []).indexOf(actualCell) >= 0;
+      return side ? '单边回本·扣半' : '13/14 双失';
+    }
+    const o = Number(p.odds);
+    if (!(o > 0)) return p.status === 'pending' ? '' : '—';
+    return '@' + o.toFixed(2);
+  }
+
+  async function openSimBets(id, name) {
+    if (!id) return;
+    $('#simBetsTitle').textContent = (name || '轮次') + ' · 下注明细';
+    const body = $('#simBetsBody');
+    body.innerHTML = '<tr><td colspan="8" class="empty-row">加载中…</td></tr>';
+    openModal('simBetsModal');
+    try {
+      const d = await apiGet('sim/bets', { session: id });
+      const rows = d.rows || [];
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="8" class="empty-row">该轮次暂无注单（尚未开奖或已裁剪）</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map((b) => {
+        const cls = b.profit == null ? '' : b.profit > 0 ? 'sim-pos' : b.profit < 0 ? 'sim-neg' : '';
+        const pick = b.market === 'dg'
+          ? esc(b.pick || '—')
+          : '<b>' + esc(b.pick || '—') + '</b>' + (b.cells && b.cells.length ? ' <span class="muted">' + esc(b.cells.join('+')) + '</span>' : '');
+        return '<tr>' +
+          '<td class="mono">' + esc(b.issue) + '</td>' +
+          '<td>' + pick + (Number(b.stake) === 0 ? ' <span class="badge b-blue">观察</span>' : '') + '</td>' +
+          '<td class="mono">' + num(b.stake) + (b.mult != null && b.mult > 1 ? ' <span class="muted">×' + b.mult + '</span>' : '') + '</td>' +
+          '<td class="mono">' + esc(simOddsText(b)) + '</td>' +
+          '<td>' + simResBadge(b) + '</td>' +
+          '<td class="mono ' + cls + '">' + (b.profit == null ? '—' : simSigned(b.profit)) + '</td>' +
+          '<td class="mono">' + (b.balanceAfter == null ? '—' : num(b.balanceAfter)) + '</td>' +
+          '<td class="mono">' + esc(b.at || '—') + '</td>' +
+        '</tr>';
+      }).join('');
+    } catch (e) {
+      body.innerHTML = '<tr><td colspan="8" class="empty-row">加载失败：' + esc(e.message) + '</td></tr>';
+    }
   }
 
   async function loadSimAdmin() {
@@ -1149,9 +1223,11 @@
       const d = await apiGet('sim');
       state.simAdmin.stats = d.stats || null;
       state.simAdmin.lanes = d.lanes || [];
+      state.simAdmin.summary = d.summary || null;
+      state.simAdmin.recent = d.recent || [];
       renderSimStats(d.stats);
-      renderSimLanes((d.config && d.config.lanes) || [], d.lanes);
-      renderSimSessions(d.recent || []);
+      renderSimSummary(d.summary);
+      renderSimSessions(state.simAdmin.recent);
     } catch (e) {
       toast('模拟投注数据加载失败：' + e.message, 'error');
     }
@@ -1326,13 +1402,6 @@
     if ($('#algoList') && $('#algoList').querySelector('input[data-algo]')) {
       out.algo_disabled = JSON.stringify(collectAlgoDisabled());
     }
-    // 模拟投注赛道：仅在列表已渲染时提交，避免未加载该页签时误清空赛道
-    if ($('#simLaneList') && $('#simLaneList').querySelector('input[data-sim-lane]')) {
-      out.sim_lanes = $$('#simLaneList input[data-sim-lane]')
-        .filter((el) => el.checked)
-        .map((el) => el.dataset.simLane)
-        .join(',');
-    }
     // 密码留空表示保持原值
     if (out.smtp_pass === '') delete out.smtp_pass;
     return out;
@@ -1344,7 +1413,8 @@
     const btn = opts.btn || $('#settingsSaveBtn');
     if (btn) { btn.classList.add('is-loading'); btn.disabled = true; }
     try {
-      const d = await apiPost('settings', { settings: collectSettings() });
+      const payload = collectSettings();
+      const d = await apiPost('settings', { settings: payload });
       fillSettings(d.settings, d.secrets);
       state.lastSyncAt = Date.now();
       const hint = opts.hint || $('#setSavedHint');
@@ -1943,28 +2013,55 @@
         saveSettings(null, { btn: $('#simSaveBtn'), hint: $('#simSavedHint'), toastMsg: '模拟投注设置已保存' });
       });
     }
-    if ($('#simLaneList')) {
-      $('#simLaneList').addEventListener('change', (e) => {
-        const input = e.target.closest('input[data-sim-lane]');
-        if (!input) return;
-        const item = input.closest('.sim-lane-item');
-        if (item) item.classList.toggle('is-off', !input.checked);
-        updateSimLaneCounts();
-        updateSimLaneBadge();
-      });
-      $$('[data-sim-lane-all], [data-sim-lane-none]').forEach((btn) => btn.addEventListener('click', () => {
-        const on = btn.hasAttribute('data-sim-lane-all');
-        $$('#simLaneList input[data-sim-lane]').forEach((el) => {
-          el.checked = on;
-          const item = el.closest('.sim-lane-item');
-          if (item) item.classList.toggle('is-off', !on);
-        });
-        updateSimLaneCounts();
-        updateSimLaneBadge();
-      }));
-    }
     if ($('#simAdminRefresh')) $('#simAdminRefresh').addEventListener('click', loadSimAdmin);
     if ($('#simClearBtn')) $('#simClearBtn').addEventListener('click', clearSimData);
+    if ($('#simSessBody')) {
+      $('#simSessBody').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-sim-bets]');
+        if (btn) openSimBets(Number(btn.dataset.simBets) || 0, btn.dataset.name);
+      });
+    }
+    if ($('#simLaneDetailBody')) {
+      $('#simLaneDetailBody').addEventListener('click', (e) => {
+        const tr = e.target.closest('tr.sld-row[data-sim-lane]');
+        if (!tr) return;
+        const lane = tr.dataset.simLane;
+        state.simAdmin.sessLane = state.simAdmin.sessLane === lane ? '' : lane;
+        $$('#simLaneDetailBody tr.sld-row').forEach((el) => el.classList.toggle('is-filtered', el.dataset.simLane === state.simAdmin.sessLane));
+        renderSimSessions(state.simAdmin.recent || []);
+      });
+    }
+    if ($('#simLaneFilterClear')) {
+      $('#simLaneFilterClear').addEventListener('click', () => {
+        state.simAdmin.sessLane = '';
+        $$('#simLaneDetailBody tr.sld-row').forEach((el) => el.classList.remove('is-filtered'));
+        renderSimSessions(state.simAdmin.recent || []);
+      });
+    }
+    // 规则说明折叠
+    if ($('#simRuleToggle')) {
+      $('#simRuleToggle').addEventListener('click', () => {
+        const body = $('#simRuleBody');
+        if (!body) return;
+        const on = body.hidden;
+        body.hidden = !on;
+        $('#simRuleToggle').textContent = on ? '收起' : '规则详情';
+      });
+    }
+    // 模拟投注子页签切换
+    if ($('#simTabNav')) {
+      $('#simTabNav').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-simtab]');
+        if (!btn) return;
+        const key = btn.dataset.simtab;
+        $$('#simTabNav .sim-tab-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+        $$('.tab-panel[data-panel=sim] [data-simtab-panel]').forEach((p) => {
+          const on = p.dataset.simtabPanel === key;
+          p.hidden = !on;
+          p.classList.toggle('is-active', on);
+        });
+      });
+    }
 
     // 邮件提醒
     if ($('#mailSaveBtn')) $('#mailSaveBtn').addEventListener('click', saveMailSettings);
